@@ -15,8 +15,8 @@
 | 漏洞归一化与证据持久化 | CI 已验证 | PostgreSQL 集成测试覆盖跨引擎去重、证据和事务回滚 |
 | 主网 RPC 连通性 | CI 已验证 | Ethereum、BNB Chain、Base 只读查询 chain ID 和区块高度 |
 | API 到数据库扫描闭环 | CI 已验证 | API、BullMQ、Worker、Scanner、Runner、PostgreSQL 端到端测试通过 |
-| 单区块合约发现核心 | 已实现，待 CI 验证 | 顶层 CREATE、trace_block、debug callTracer 回退、代码存在性检查；尚未接入任务调度和持久化 |
-| 历史发现任务 API / Worker | CI 验证中 | 有限区块范围 API、BullMQ 分批扫描、部署持久化和游标 |
+| 单区块合约发现核心 | CI 已验证 | 顶层 CREATE、trace_block、debug callTracer 回退、代码存在性检查；单元测试通过 |
+| 历史发现任务 API / Worker | 构建与启动 CI 已验证 | 有限区块范围 API、BullMQ 分批扫描、部署持久化和任务游标；尚无模拟 RPC 驱动的发现任务端到端测试 |
 | Wake / Mythril | 尚未实现 | 尚无可运行适配器 |
 | 自定义漏洞规则 | 尚未实现 | 尚无规则管理与执行器 |
 | 漏洞基准测试库 | 部分实现 | 当前真实验证以 Slither 重入样例为主，需扩展多类别规则夹具 |
@@ -42,7 +42,7 @@
 - [x] API / Worker / Scanner / Runner / PostgreSQL 端到端测试
 
 ### M2：链上自动发现
-- [x] 单区块发现核心和 trace 能力降级标记（待 CI 验证）
+- [x] 单区块发现核心、trace 能力降级标记和单元测试（CI 已通过）
 - [x] 历史任务、链游标和部署记录数据模型（待 CI 验证）
 - [ ] 历史区块任务 API、Worker 和断点续扫
 - [ ] 实时区块监听、确认数与链重组处理
