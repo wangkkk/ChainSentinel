@@ -108,9 +108,16 @@ def scan(request: ScanRequest):
         "compiler_version": request.compiler_version,
         "files": [item.model_dump() for item in request.files]
     }
+    wake_payload = {**payload, "files": [
+        item for item in payload["files"] if item["path"].lower().endswith(".sol")
+    ]}
+    wake_result = _engine_call(WAKE_RUNNER_URL, "wake", wake_payload, WAKE_RUNNER_TIMEOUT_SECONDS) if wake_payload["files"] else {
+        "engine": "wake", "status": "skipped", "findings": [], "duration_ms": 0,
+        "error": "No Solidity source files were provided to Wake."
+    }
     engines = [
         _engine_call(RUNNER_URL, "slither", payload, RUNNER_TIMEOUT_SECONDS),
-        _engine_call(WAKE_RUNNER_URL, "wake", payload, WAKE_RUNNER_TIMEOUT_SECONDS)
+        wake_result
     ]
     statuses = [item.get("status") for item in engines]
     if "completed" in statuses:
