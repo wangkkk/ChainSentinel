@@ -4,7 +4,7 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 当前分支：`develop`
-- 当前 HEAD：`221ec16b730ab68fef8e0c0384f98ec83ee5ef02`
+- 当前 HEAD：`ff36916b4cd3bb56460cea6f3f0832cd6cedcc0e`
 - 本轮没有合并或修改 `main`。
 - 项目所有者明确排除以下功能，后续不得擅自实现：
   1. 联系人管理
@@ -38,9 +38,9 @@
 ## CI 当前状态与下一步
 
 最新提交对应的 GitHub Actions：
-- Run：[#530](https://github.com/wangkkk/ChainSentinel/actions/runs/49777223401)
-- HEAD：`221ec16b730ab68fef8e0c0384f98ec83ee5ef02`
-- 最近一次尝试返回 failure，但 GitHub Jobs API 中两个 Job 均没有 Steps、没有 Runner 名称或日志；这不是已定位的代码测试失败。曾尝试重新运行，仍出现未分配 Runner 即结束的情况。
+- Run：[#532](https://github.com/wangkkk/ChainSentinel/actions/runs/49777649787)
+- HEAD：`ff36916b4cd3bb56460cea6f3f0832cd6cedcc0e`
+- 最近一次尝试返回 failure，但 GitHub Jobs API 中两个 Job 均没有 Steps、没有 Runner 名称或日志；这不是已定位的代码测试失败。已移除临时 CI concurrency 配置，仍出现未分配 Runner 即结束的情况。可能是 GitHub Actions 执行配额或平台调度问题，但尚未得到明确错误原因。
 - 之前最后一次有实际执行日志的完整 Docker E2E（Run #441）已通过认证 E2E、Fuzz Runner 单元测试、Docker Compose 配置、Slither/Wake/Mythril Runner 构建和 Wake/Slither smoke；其 Foundry/Echidna pipeline E2E 因上文的 Response Body 测试脚本问题失败，修复后尚未获得新的有效 CI 结果。
 
 下次继续时按以下顺序执行：
