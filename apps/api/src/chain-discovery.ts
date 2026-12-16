@@ -9,6 +9,9 @@ export interface DiscoveredDeployment {
   method: DeploymentMethod;
 }
 
+import { setTimeout as delay } from "node:timers/promises";
+import { config } from "./config.js";
+
 interface RpcError { code?: number; message?: string }
 interface RpcResponse<T> { result?: T; error?: RpcError }
 
@@ -17,31 +20,137 @@ type RpcCall = <T>(method: string, params: unknown[]) => Promise<T>;
 const ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 const HASH = /^0x[a-fA-F0-9]{64}$/;
 
+interface ProviderState {
+  nextAllowedAt: number;
+  cooldownUntil: number;
+  failures: number;
+}
+
+class RpcTransportError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
+
 export class RpcClient {
   private nextId = 1;
-  constructor(private readonly url: string, private readonly request: typeof fetch = fetch) {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error("RPC URL must use HTTP or HTTPS");
+  private nextProvider = 0;
+  private readonly urls: string[];
+  private readonly providers = new Map<string, ProviderState>();
+
+  constructor(
+    urls: string | string[],
+    private readonly request: typeof fetch = fetch,
+    private readonly expectedChainId?: bigint
+  ) {
+    this.urls = [...new Set(Array.isArray(urls) ? urls : [urls])];
+    if (!this.urls.length) throw new Error("At least one RPC URL is required");
+    for (const url of this.urls) {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new Error("RPC URL must use HTTP or HTTPS");
+      }
+      this.providers.set(url, { nextAllowedAt: 0, cooldownUntil: 0, failures: 0 });
     }
   }
 
+  private markFailure(state: ProviderState, severe = false): void {
+    state.failures++;
+    const backoff = Math.min(config.RPC_FAILOVER_COOLDOWN_MS,
+      1000 * 2 ** Math.min(state.failures - 1, 5));
+    state.cooldownUntil = Date.now() + (severe
+      ? Math.min(300_000, config.RPC_FAILOVER_COOLDOWN_MS * 10)
+      : backoff);
+  }
+
   async call<T>(method: string, params: unknown[]): Promise<T> {
-    const response = await this.request(this.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
-      signal: AbortSignal.timeout(20_000)
-    });
-    if (!response.ok) throw new Error(`RPC HTTP ${response.status}`);
-    const payload = await response.json() as RpcResponse<T>;
-    if (payload.error) {
-      const error = new Error(payload.error.message ?? "JSON-RPC request failed");
-      Object.assign(error, { code: payload.error.code });
-      throw error;
+    let lastError: unknown;
+    let attempted = 0;
+    const now = Date.now();
+
+    for (let offset = 0; offset < this.urls.length; offset++) {
+      const index = (this.nextProvider + offset) % this.urls.length;
+      const url = this.urls[index];
+      const state = this.providers.get(url)!;
+      if (state.cooldownUntil > now) continue;
+      attempted++;
+
+      const wait = state.nextAllowedAt - Date.now();
+      if (wait > 0) await delay(wait);
+      state.nextAllowedAt = Date.now() + config.RPC_MIN_INTERVAL_MS;
+
+      try {
+        const response = await this.request(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
+          signal: AbortSignal.timeout(20_000)
+        });
+        if (!response.ok) {
+          const error = new RpcTransportError("RPC HTTP " + response.status, response.status);
+          if (response.status === 429 || response.status >= 500) {
+            this.markFailure(state);
+            lastError = error;
+            continue;
+          }
+          throw error;
+        }
+
+        let payload: RpcResponse<T>;
+        try { payload = await response.json() as RpcResponse<T>; }
+        catch { throw new RpcTransportError("RPC returned invalid JSON"); }
+
+        if (payload.error) {
+          const error = new Error(payload.error.message ?? "JSON-RPC request failed");
+          Object.assign(error, { code: payload.error.code });
+          if (payload.error.code === -32601) {
+            // A trace method may be unsupported by one provider but available on another.
+            lastError = error;
+            continue;
+          }
+          if (payload.error.code === -32005 || /rate.?limit|too many requests|quota exceeded|temporarily unavailable/i.test(error.message)) {
+            this.markFailure(state);
+            lastError = error;
+            continue;
+          }
+          throw error;
+        }
+        if (payload.result === undefined) throw new RpcTransportError("RPC " + method + " returned no result");
+
+        if (method === "eth_chainId" && this.expectedChainId !== undefined) {
+          let actual: bigint;
+          try { actual = BigInt(String(payload.result)); }
+          catch { throw new RpcTransportError("RPC returned an invalid chain ID"); }
+          if (actual !== this.expectedChainId) {
+            const error = new Error("RPC chain ID mismatch: expected " + this.expectedChainId + ", received " + actual);
+            this.markFailure(state, true);
+            lastError = error;
+            continue;
+          }
+        }
+
+        state.failures = 0;
+        state.cooldownUntil = 0;
+        this.nextProvider = (index + 1) % this.urls.length;
+        return payload.result;
+      } catch (error) {
+        if (error instanceof RpcTransportError) {
+          if (error.status !== undefined && error.status < 500 && error.status !== 429) throw error;
+          this.markFailure(state);
+          lastError = error;
+          continue;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        if (/fetch failed|timeout|timed out|socket|network|ECONNRESET|EAI_AGAIN|AbortError/i.test(message)) {
+          this.markFailure(state);
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
     }
-    if (payload.result === undefined) throw new Error(`RPC ${method} returned no result`);
-    return payload.result;
+
+    if (attempted === 0) throw new Error("All RPC providers are cooling down; retry on the next poll");
+    const detail = lastError instanceof Error ? lastError.message : String(lastError ?? "no provider returned a result");
+    throw new Error("All configured RPC providers failed for " + method + ": " + detail);
   }
 }
 
