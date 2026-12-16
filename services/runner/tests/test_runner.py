@@ -141,11 +141,28 @@ def test_scans_each_solidity_file_and_deduplicates_imported_findings(monkeypatch
     targets = []
 
     def fake_run(args, **kwargs):
-        targets.append(args[1])
-        return subprocess.CompletedProcess(args, 255, output, "")
+        if args[0] == "slither":
+            targets.append(args[1])
+        return subprocess.CompletedProcess(args, 255 if args[0] == "slither" else 0, output, "")
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     result = runner.run_slither(RunRequest(**body))
     assert targets == ["src/Vault.sol", "src/Helper.sol"]
     assert result["status"] == "completed"
     assert len(result["engines"][0]["findings"]) == 1
+
+
+def test_normalizes_commit_pinned_compiler_versions():
+    assert runner.normalize_solc_version("v0.8.30+commit.a1b79de6") == "0.8.30"
+    assert runner.normalize_solc_version("0.7.6") == "0.7.6"
+    assert runner.normalize_solc_version("latest") is None
+
+
+def test_selects_preinstalled_compiler_version(monkeypatch):
+    calls = []
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    assert runner.select_solc_version("0.7.6") == (True, None)
+    assert calls[0] == ["solc-select", "use", "0.7.6"]
