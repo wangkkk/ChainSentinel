@@ -96,7 +96,7 @@ test("RPC client fails over after provider throttling and keeps the healthy endp
 
 test("RPC client rejects a wrong-chain provider and falls back to a matching endpoint", async () => {
   const client=new RpcClient(["https://wrong-chain.example","https://ethereum.example"],async (url)=>{
-    const result=url.includes("wrong-chain") ? "0x38" : "0x1";
+    const result=String(url).includes("wrong-chain") ? "0x38" : "0x1";
     return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result}),{status:200,headers:{"content-type":"application/json"}});
   },1n);
   assert.equal(await client.call("eth_chainId",[]),"0x1");
@@ -104,7 +104,7 @@ test("RPC client rejects a wrong-chain provider and falls back to a matching end
 
 test("RPC client can fall back when one endpoint does not support trace methods", async () => {
   const client=new RpcClient(["https://no-trace.example","https://trace.example"],async (url)=>{
-    if(url.includes("no-trace")) return new Response(
+    if(String(url).includes("no-trace")) return new Response(
       JSON.stringify({jsonrpc:"2.0",id:1,error:{code:-32601,message:"Method not found"}}),
       {status:200,headers:{"content-type":"application/json"}}
     );
