@@ -257,12 +257,12 @@ export default function Home() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">CS</div><div><strong>ChainSentinel</strong><small>CONTRACT SECURITY</small></div></div>
       <div className="nav-label">工作区</div>
-      <nav>{tabs.filter(tab => !["users","audit"].includes(tab.id) || auth?.role === "admin").map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
+      <nav>{tabs.filter(tab => (!["users","audit"].includes(tab.id) || auth?.role === "admin") && (auth?.id !== "development" || !["users","audit","account"].includes(tab.id))).map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
       <div className="sidebar-bottom"><span className="pulse"></span> API 控制台代理已启用<small>服务端 Token，不暴露在浏览器</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">EVM SECURITY OPERATIONS</div><h1>{tabs.find(t => t.id === active)?.label}</h1></div>
-        <div className="top-actions"><span className="live-dot"></span><span>{auth.email} · {auth.role}</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a><button className="button secondary" onClick={() => void logout()}>退出</button></div>
+        <div className="top-actions"><span className="live-dot"></span><span>{auth.email} · {auth.role}</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a>{auth.id !== "development" && <button className="button secondary" onClick={() => void logout()}>退出</button>}</div>
       </header>
       {error && <div className="notice" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
       {loading && <div className="loading-line"></div>}
