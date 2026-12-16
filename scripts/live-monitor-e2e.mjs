@@ -1,0 +1,30 @@
+const api = process.env.API_URL ?? "http://127.0.0.1:3000";
+const contract = "0x3333333333333333333333333333333333333333";
+
+async function waitFor(check, description, timeoutMs = 45_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) { lastError = error; }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error(`Timed out waiting for ${description}: ${lastError ?? "condition not met"}`);
+}
+
+const detail = await waitFor(async () => {
+  const response = await fetch(`${api}/api/v1/contracts/1/${contract}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Contract detail returned HTTP ${response.status}`);
+  const payload = await response.json();
+  const deployment = payload.data.deployments.find(item => item.discovered_by === "live-monitor");
+  return deployment ? payload.data : null;
+}, "live monitor to discover and persist the new deployment");
+
+const deployment = detail.deployments.find(item => item.discovered_by === "live-monitor");
+if (String(deployment.block_number) !== "102") {
+  throw new Error(`Expected live deployment at block 102, received ${deployment.block_number}`);
+}
+console.log("Continuous contract monitoring end-to-end test passed.");

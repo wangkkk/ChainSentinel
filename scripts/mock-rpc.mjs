@@ -1,8 +1,12 @@
 import { createServer } from "node:http";
 
-const contract = "0x1111111111111111111111111111111111111111";
+const historicalContract = "0x1111111111111111111111111111111111111111";
+const liveContract = "0x3333333333333333333333333333333333333333";
 const creator = "0x2222222222222222222222222222222222222222";
-const transaction = "0x" + "a".repeat(64);
+const historicalTx = "0x" + "a".repeat(64);
+const liveTx = "0x" + "b".repeat(64);
+let head = 100;
+let headReads = 0;
 
 const server = createServer(async (request, response) => {
   if (request.method !== "POST") {
@@ -17,17 +21,39 @@ const server = createServer(async (request, response) => {
 
   let result;
   switch (payload.method) {
-    case "eth_chainId": result = "0x1"; break;
-    case "eth_blockNumber": result = "0x64"; break;
-    case "eth_getBlockByNumber":
+    case "eth_chainId":
+      result = "0x1";
+      break;
+    case "eth_blockNumber":
+      if (headReads++ > 0) head = Math.min(head + 1, 102);
+      result = `0x${head.toString(16)}`;
+      break;
+    case "eth_getBlockByNumber": {
+      const tag = payload.params[0];
+      const blockNumber = Number.parseInt(tag, 16);
+      const transactions = blockNumber === 100 ? [{
+        hash: historicalTx, from: creator, to: null, transactionIndex: "0x0"
+      }] : blockNumber === 102 ? [{
+        hash: liveTx, from: creator, to: null, transactionIndex: "0x0"
+      }] : [];
       result = {
-        number: "0x64",
-        transactions: [{ hash: transaction, from: creator, to: null, transactionIndex: "0x0" }]
+        number: tag,
+        hash: "0x" + blockNumber.toString(16).padStart(64, "0"),
+        transactions: payload.params[1] === true ? transactions : undefined
       };
       break;
-    case "eth_getTransactionReceipt": result = { contractAddress: contract }; break;
-    case "trace_block": result = []; break;
-    case "eth_getCode": result = "0x60006000"; break;
+    }
+    case "eth_getTransactionReceipt":
+      result = {
+        contractAddress: payload.params[0] === historicalTx ? historicalContract : liveContract
+      };
+      break;
+    case "trace_block":
+      result = [];
+      break;
+    case "eth_getCode":
+      result = "0x60006000";
+      break;
     default:
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         jsonrpc: "2.0", id: payload.id, error: { code: -32601, message: "Method not found" }

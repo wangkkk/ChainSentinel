@@ -77,6 +77,9 @@ jobs:
         run: |
           cp .env.example .env
           echo "ETHEREUM_RPC_URL=http://rpc-mock:8545" >> .env
+          echo "LIVE_MONITOR_CONFIRMATIONS=0" >> .env
+          echo "LIVE_MONITOR_POLL_INTERVAL_MS=3000" >> .env
+          echo "LIVE_MONITOR_MAX_BLOCKS_PER_POLL=5" >> .env
           docker compose --profile test -f deploy/docker-compose.yml config --quiet
       - name: Start the complete scanning stack
         run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
@@ -84,6 +87,8 @@ jobs:
         run: python scripts/scan-e2e.py
       - name: Verify historical contract discovery end to end
         run: node scripts/discovery-e2e.mjs
+      - name: Verify continuous contract monitoring end to end
+        run: node scripts/live-monitor-e2e.mjs
       - name: Show service logs when the end-to-end test fails
         if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --no-color
