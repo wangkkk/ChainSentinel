@@ -33,15 +33,17 @@
               ▼          ▼
          Python 扫描服务 ◄── 已验证源码
               │
-      ┌───────┼─────────────┐
-      ▼       ▼             ▼
-   Slither  Wake        Mythril（可选）
-   Runner   Runner        Runner
-      └───────┼─────────────┘
-              ▼
-        漏洞归一化与证据
-              │
-       合约档案 / 统计 / XLSX
+      ┌──────────┼───────────────┐
+      ▼          ▼               ▼
+   Slither     Wake         Mythril（可选）
+   Runner      Runner           Runner
+      └──────────┼───────────────┘
+                 ▼
+          漏洞归一化与证据
+                 │
+      合约档案 / 统计 / XLSX Export Worker
+
+Foundry / Echidna 深度测试通过独立 Fuzz Worker 和 Fuzz Runner 执行，不与静态分析容器共享运行环境。
 ```
 
 Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。当前两个引擎均固定使用 Solidity 0.8.30；版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
