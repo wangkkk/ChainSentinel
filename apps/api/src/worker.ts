@@ -1,7 +1,9 @@
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
+import type { EngineResult } from "@chainsentinel/shared";
 import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
+import { persistEngineResults } from "./findings-repository.js";
 
 interface ScanJob {
   taskId: string;
@@ -18,7 +20,8 @@ const worker = new Worker<ScanJob>(
   config.SCAN_QUEUE_NAME,
   async (job) => {
     const taskResult = await db.query(
-      `SELECT st.id, st.status, c.chain_id, c.address, cv.source_bundle
+      `SELECT st.id, st.status, st.contract_id, st.contract_version_id,
+              c.chain_id, c.address, cv.source_hash, cv.source_bundle
        FROM scan_tasks st
        JOIN contracts c ON c.id = st.contract_id
        LEFT JOIN contract_versions cv ON cv.id = st.contract_version_id
@@ -64,7 +67,10 @@ const worker = new Worker<ScanJob>(
       const result = await response.json() as {
         status?: string;
         message?: string;
-        engines?: Array<{engine:string;version?:string;status:string;duration_ms?:number;findings?:unknown[];error?:string}>
+        engines?: Array<{
+          engine: string; version?: string; status: "completed" | "skipped" | "failed";
+          duration_ms?: number; findings?: EngineResult["findings"]; error?: string
+        }>
       };
 
       if (result.status !== "completed") {
@@ -75,18 +81,38 @@ const worker = new Worker<ScanJob>(
         return;
       }
 
-      for (const engine of result.engines ?? []) {
-        await db.query(
-          `INSERT INTO scan_results(task_id, engine, engine_version, status, duration_ms, raw_output)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [job.data.taskId, engine.engine, engine.version ?? null, engine.status,
-            engine.duration_ms ?? 0, JSON.stringify(engine)]
+      const engines: EngineResult[] = (result.engines ?? []).map((engine) => ({
+        engine: engine.engine,
+        version: engine.version,
+        status: engine.status,
+        durationMs: engine.duration_ms ?? 0,
+        findings: engine.findings ?? [],
+        error: engine.error
+      }));
+
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        await persistEngineResults(client, {
+          taskId: job.data.taskId,
+          contractId: Number(task.contract_id),
+          contractVersionId: Number(task.contract_version_id),
+          chainId: Number(task.chain_id),
+          address: String(task.address).trim(),
+          sourceHash: String(task.source_hash),
+          engines
+        });
+        await client.query(
+          "UPDATE scan_tasks SET status = 'completed', finished_at = NOW() WHERE id = $1",
+          [job.data.taskId]
         );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
       }
-      await db.query(
-        "UPDATE scan_tasks SET status = 'completed', finished_at = NOW() WHERE id = $1",
-        [job.data.taskId]
-      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await db.query(
