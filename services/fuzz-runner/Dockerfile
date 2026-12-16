@@ -9,9 +9,11 @@ RUN useradd --create-home --uid 10004 fuzz && mkdir -p /tmp/fuzz-work /app /home
 ENV PATH="/opt/fuzz-venv/bin:/home/fuzz/.solc-select:$PATH" HOME=/home/fuzz PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTEST_ADDOPTS="-p no:cacheprovider"
 USER fuzz
 RUN solc-select use 0.8.30 --always-install && solc --version
+USER root
 WORKDIR /app
 COPY app.py /app/app.py
 COPY tests /app/tests
 RUN chown -R fuzz:fuzz /app
+USER fuzz
 EXPOSE 8013
 CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8013"]
