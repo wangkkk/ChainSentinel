@@ -69,7 +69,7 @@ export default function Home() {
   const [fuzzContractName, setFuzzContractName] = useState("EchidnaCounter");
   const [fuzzTestLimit, setFuzzTestLimit] = useState("10000");
   const [fuzzSeqLen, setFuzzSeqLen] = useState("50");
-  const [fuzzSource, setFuzzSource] = useState("pragma solidity ^0.8.30;\\n\\ncontract Counter { uint256 public count; function inc() external { count++; } }\\n\\ncontract CounterTest { function test_increment() public { Counter c = new Counter(); c.inc(); require(c.count() == 1); } }\\n\\ncontract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }");
+  const [fuzzSource, setFuzzSource] = useState("pragma solidity ^0.8.30;\n\ncontract Counter { uint256 public count; function inc() external { count++; } }\n\ncontract CounterTest { function test_increment() public { Counter c = new Counter(); c.inc(); require(c.count() == 1); } }\n\ncontract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }");
   const [fuzzTask, setFuzzTask] = useState<Json | null>(null);
   const [fuzzBusy, setFuzzBusy] = useState(false);
   const [contractSearch, setContractSearch] = useState("");
