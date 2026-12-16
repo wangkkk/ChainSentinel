@@ -56,3 +56,15 @@ pnpm --filter @chainsentinel/api dev:worker
 - 每个扫描引擎都应实现独立适配器，并输出统一结果结构。
 - 新增功能必须配套单元测试、集成测试和中文文档。
 - 所有开发先提交到 `develop`，经过审查和验证后再合并到 `main`。
+
+## 完整扫描链路验证
+
+CI 会启动完整 Docker Compose 环境，并执行：
+
+```bash
+cp .env.example .env
+docker compose -f deploy/docker-compose.yml up -d --build
+python scripts/scan-e2e.py
+```
+
+脚本通过 API 提交一份仅用于测试的重入漏洞样例，轮询任务状态，再通过 findings API 检查漏洞是否已写入 PostgreSQL 并能正常返回。测试结束后可执行 `docker compose -f deploy/docker-compose.yml down -v` 清理容器和测试数据；注意该命令会删除 Compose 数据卷。

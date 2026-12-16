@@ -12,6 +12,7 @@
 - Slither JSON 输出解析及统一 Finding 映射；使用 JSON success 字段判断分析结果，避免将含漏洞告警的非零退出码误判为扫描失败。
 - Runner 与扫描服务之间的内部 HTTP 调用。
 - Runner 单元测试、CI 镜像构建和真实 Slither 容器冒烟测试；使用重入漏洞样例确认规则检出，并用正常样例检查误报边界。
+- 新增完整扫描链路 CI 脚本，覆盖 API 提交、BullMQ、Scanner、Runner、漏洞证据入库和 API 查询。
 
 ### 调整
 - 文档统一改为中文。
