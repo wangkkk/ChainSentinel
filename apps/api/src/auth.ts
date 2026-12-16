@@ -105,7 +105,8 @@ export function registerApiAuthentication(app: FastifyInstance, expectedToken: s
     if ((pathname.startsWith("/api/v1/users") || pathname.startsWith("/api/v1/audit-logs")) && user.role !== "admin") {
       return reply.code(403).send({ error: "forbidden", message: "Administrator role is required." });
     }
-    if (!["GET", "HEAD", "OPTIONS"].includes(method) && user.role === "viewer") {
+    const selfService = pathname === "/api/v1/auth/logout" || pathname === "/api/v1/auth/password";
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && user.role === "viewer" && !selfService) {
       return reply.code(403).send({ error: "forbidden", message: "Viewer accounts cannot modify data." });
     }
   });
