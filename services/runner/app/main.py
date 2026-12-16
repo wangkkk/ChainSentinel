@@ -5,6 +5,8 @@ import resource
 import subprocess
 import tempfile
 import time
+from functools import wraps
+from threading import Lock
 from pathlib import Path
 from typing import Literal
 
@@ -22,6 +24,17 @@ SUPPORTED_SOLC_VERSIONS = {
 TIMEOUT_SECONDS = int(os.getenv("SLITHER_TIMEOUT_SECONDS", "120"))
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 CUSTOM_RULE_TIMEOUT_SECONDS = int(os.getenv("CUSTOM_RULE_TIMEOUT_SECONDS", "90"))
+SOLC_SELECTION_LOCK = Lock()
+
+
+def serialize_solc_selection(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        # solc-select changes a process-wide symlink; keep selection and the
+        # complete analysis together so concurrent requests cannot cross compilers.
+        with SOLC_SELECTION_LOCK:
+            return function(*args, **kwargs)
+    return wrapped
 
 
 def normalize_solc_version(value: str | None) -> str | None:
@@ -181,6 +194,7 @@ def engines():
 
 
 @app.post("/api/v1/run")
+@serialize_solc_selection
 def run_slither(request: RunRequest):
     if request.compiler_version is None:
         return {
@@ -285,6 +299,7 @@ def run_slither(request: RunRequest):
 
 
 @app.post("/api/v1/custom-rules/run")
+@serialize_solc_selection
 def run_custom_rules(request: CustomRulesRequest):
     started = time.monotonic()
     compiler_version = normalize_solc_version(request.compiler_version)
