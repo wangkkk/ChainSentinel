@@ -20,7 +20,7 @@ const detail = await waitFor(async () => {
   if (!response.ok) throw new Error(`Contract detail returned HTTP ${response.status}`);
   const payload = await response.json();
   const deployment = payload.data.deployments.find(item => item.discovered_by === "live-monitor");
-  return deployment ? payload.data : null;
+  return deployment && payload.data.contract.source_status === "not_configured" ? payload.data : null;
 }, "live monitor to discover and persist the new deployment");
 
 const deployment = detail.deployments.find(item => item.discovered_by === "live-monitor");

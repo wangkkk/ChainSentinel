@@ -106,7 +106,7 @@ app.get("/api/v1/contracts", async (request, reply) => {
     parameters
   );
   const result = await db.query(
-    `SELECT c.id,c.chain_id,TRIM(c.address) AS address,c.first_seen_at,c.is_verified,
+    `SELECT c.id,c.chain_id,TRIM(c.address) AS address,c.first_seen_at,c.is_verified,c.source_status,c.source_checked_at,c.source_error,
        COUNT(DISTINCT cd.id)::int AS deployment_count,
        MAX(cd.block_number) AS latest_deployment_block,
        COUNT(DISTINCT st.id)::int AS scan_count,
@@ -134,7 +134,7 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
   if (!parsed.success) return reply.code(400).send({ error: "Invalid contract identifier" });
   const { chainId, address } = parsed.data;
   const contract = await db.query(
-    `SELECT id,chain_id,TRIM(address) AS address,first_seen_at,is_verified
+    `SELECT id,chain_id,TRIM(address) AS address,first_seen_at,is_verified,source_status,source_checked_at,source_error
      FROM contracts WHERE chain_id=$1 AND address=$2`,
     [chainId, address.toLowerCase()]
   );
@@ -265,8 +265,8 @@ app.post("/api/v1/contracts/:chainId/:address/source-scan", async (request, repl
   try {
     await client.query("BEGIN");
     const contract = await client.query(
-      `INSERT INTO contracts(chain_id,address,is_verified) VALUES($1,$2,TRUE)
-       ON CONFLICT(chain_id,address) DO UPDATE SET is_verified=TRUE RETURNING id`,
+      `INSERT INTO contracts(chain_id,address,is_verified,source_status,source_checked_at) VALUES($1,$2,TRUE,'verified',NOW())
+       ON CONFLICT(chain_id,address) DO UPDATE SET is_verified=TRUE,source_status='verified',source_checked_at=NOW(),source_error=NULL RETURNING id`,
       [chainId, address.toLowerCase()]
     );
     const version = await client.query(
@@ -276,6 +276,10 @@ app.post("/api/v1/contracts/:chainId/:address/source-scan", async (request, repl
        DO UPDATE SET source_bundle=EXCLUDED.source_bundle,source_provider=EXCLUDED.source_provider
        RETURNING id`,
       [contract.rows[0].id, sourceHash, source.compilerVersion, JSON.stringify(sourceBundle), source.provider]
+    );
+    await client.query(
+      "UPDATE source_fetch_jobs SET status='completed',finished_at=NOW(),updated_at=NOW() WHERE contract_id=$1 AND status='queued'",
+      [contract.rows[0].id]
     );
     await client.query(
       `INSERT INTO scan_tasks(id,contract_id,contract_version_id,status,reason)

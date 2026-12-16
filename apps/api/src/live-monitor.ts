@@ -53,6 +53,11 @@ async function persistBlock(
           deployment.transactionHash, deployment.blockNumber.toString(),
           deployment.transactionIndex, deployment.method, blockHash]
       );
+      await client.query(
+        `INSERT INTO source_fetch_jobs(contract_id,chain_id,address,status)
+         VALUES($1,$2,$3,'queued') ON CONFLICT(contract_id) DO NOTHING`,
+        [contract.rows[0].id,chainId,deployment.address]
+      );
     }
     await client.query(
       `INSERT INTO chain_cursors(chain_id,last_scanned_block,last_scanned_hash,trace_status,updated_at)

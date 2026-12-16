@@ -5,29 +5,37 @@
 ## 未发布 - 2026-12-16
 
 ### 新增
+
 - 漏洞标准分类、引擎无关指纹、事务性漏洞与证据持久化。
-- PostgreSQL 集成测试，覆盖跨引擎去重、证据来源、严重程度合并和事务回滚。
-- Ethereum、BNB Smart Chain、Base 主网只读 RPC 连通性检查。
-- 独立 Slither Runner 首版：独立容器、内部网络、非特权用户和资源限制。
-- Slither JSON 输出解析及统一 Finding 映射；使用 JSON success 字段判断分析结果，避免将含漏洞告警的非零退出码误判为扫描失败。
-- Runner 与扫描服务之间的内部 HTTP 调用。
-- Runner 单元测试、CI 镜像构建和真实 Slither 容器冒烟测试；使用重入漏洞样例确认规则检出，并用正常样例检查误报边界。
-- 新增并通过完整扫描链路 CI 测试，覆盖 API 提交、BullMQ Worker、Scanner、Slither/Wake 双引擎、漏洞与证据入库和 API 查询。
-- 修正 Compose Worker 启动命令：独立容器内激活固定版本 pnpm，不再等待错误的根目录 tsx 路径。
-- Runner 支持逐个分析源码包中的 Solidity 文件，并对重复告警去重；所有入口共用总执行时间和输出限制。多文件真实扫描冒烟测试已在 CI 通过。
-
-- 历史区块发现任务 API 和 BullMQ Worker，支持 Ethereum、BNB Chain、Base 指定区块范围回溯、分批处理、任务游标、部署记录去重和 trace 能力降级标记；本地模拟 RPC 端到端测试已通过。\n- 合约档案分页/详情 API、部署与扫描历史查询、严重程度和链分布统计 API。\n- 多工作表 XLSX 导出，包含概览、合约档案、部署记录、漏洞记录和扫描历史；文本以 inline string 写入，防止公式注入。\n- 新增 Wake 第二静态分析引擎独立容器，使用 JSON 检测结果统一归一化；CI 真实检测 tx.origin 风险并验证与 Slither 结果共同入库。\n\n### 调整
-- 文档统一改为中文。
-- Aderyn 不再作为默认分析引擎依赖。
-- Slither Runner 固定 Slither 0.11.6，Wake Runner 固定 eth-wake 5.0.0；两个引擎当前均使用 Solidity 0.8.30，版本不匹配时明确阻塞或跳过。
-- Worker 区分阻塞任务和执行失败，并保留引擎失败结果。
-
-### 新增
+- 独立 Slither Runner 和 Wake Runner，统一解析引擎输出并保留原始证据。
+- 历史区块发现任务 API 和 Worker，支持 Ethereum、BNB Chain、Base 指定区块范围回溯、分批处理、任务游标和 trace 能力降级标记。
+- 实时区块监控进程，支持确认数、安全游标、区块哈希检查和链重组回退。
+- 合约档案分页/详情 API、部署与扫描历史查询、严重程度和链分布统计 API。
+- 多工作表 XLSX 导出，包含概览、合约档案、部署记录、漏洞记录和扫描历史，并防止公式注入。
 - Sourcify API v2 与 Etherscan API V2 已验证源码读取适配器，支持多文件 Solidity 源码包规范化及安全限制。
+- 新合约发现后写入数据库源码采集 outbox，由独立 Worker 按配置限速调用 Etherscan API V2；未配置 API Key 时明确标记为 `not_configured`。
 - 新增按链 ID 和地址获取已验证源码并创建扫描任务的 API。
 
+### 验证
+
+- API、BullMQ Worker、Scanner、Slither/Wake Runner、PostgreSQL 的完整扫描链路通过 CI 端到端测试。
+- Slither 重入漏洞样例和 Wake tx.origin 样例通过真实容器检测。
+- 历史区块发现、合约档案、统计和 Excel 下载通过模拟 RPC 端到端测试。
+- PostgreSQL 集成测试覆盖跨引擎漏洞去重、证据来源和事务回滚。
+- Ethereum、BNB Chain、Base 主网 RPC 只读连通性检查通过。
+
+### 调整
+
+- 所有新增和修改文档统一使用中文。
+- Slither Runner 固定 Slither 0.11.6，Wake Runner 固定 eth-wake 5.0.0；当前两个引擎均使用 Solidity 0.8.30，版本不匹配时明确阻塞或跳过。
+- Worker 区分阻塞任务和执行失败，并保留引擎失败结果。
+
 ### 尚未完成
-- 生产主机上的 Runner 容器运行验证和资源参数调优。
-- API 到数据库的完整端到端扫描测试。
+
+- 实时监控的模拟链端到端验证仍在修复中；真实主网验证目前只覆盖只读 RPC 连通性。
+- 自动批量源码采集依赖 Etherscan API Key；尚未验证多个供应商的配额和长期吞吐。
+- Mythril、自定义漏洞规则和多类别检测基准库。
+- 代理合约识别与实现地址跟踪。
+- Next.js 管理后台、身份认证、通知审核、Email/Telegram 披露流程。
 - 复杂 Hardhat/Foundry 项目和多 Solidity 编译器版本支持。
-- 持续追块、确认数和链重组处理；历史发现目前依赖 RPC trace 能力，尚未对真实供应商的内部 CREATE/CREATE2 覆盖率做端到端验证。\n- Sourcify/Etherscan 源码采集、代理合约识别与实现地址跟踪。\n- Mythril 符号执行、自定义漏洞规则和多类别检测基准库。\n- Next.js 管理后台、身份认证、通知审核、Email/Telegram 披露流程。
+- 生产主机上的 Runner 容器运行验证和资源参数调优。

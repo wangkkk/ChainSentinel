@@ -20,6 +20,9 @@ const schema = z.object({
   SOURCIFY_API_BASE_URL: z.string().url().default("https://sourcify.dev/server"),
   ETHERSCAN_API_BASE_URL: z.string().url().default("https://api.etherscan.io/v2/api"),
   ETHERSCAN_API_KEY: z.string().default(""),
+  SOURCE_FETCH_DELAY_MS: z.coerce.number().int().min(0).max(60000).default(1200),
+  SOURCE_FETCH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+  SOURCE_FETCH_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
   ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())

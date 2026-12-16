@@ -70,3 +70,18 @@ test("returns no source when both public providers have no result", async () => 
   });
   assert.equal(result, null);
 });
+
+test("automatic discovery mode can disable Sourcify bulk lookups", async () => {
+  const requested: string[] = [];
+  const result = await fetchVerifiedSource(1, address, {
+    allowSourcify: false,
+    etherscanApiKey: "test-key",
+    request: async (input) => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ status: "0", result: "NOTOK" }), { status: 200 });
+    }
+  });
+  assert.equal(result, null);
+  assert.equal(requested.length, 1);
+  assert.match(requested[0], /api\.etherscan\.io\/v2\/api/);
+});

@@ -61,6 +61,11 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
         [contract.rows[0].id,Number(record.chain_id),deployment.address,deployment.creator,
           deployment.transactionHash,deployment.blockNumber.toString(),deployment.transactionIndex,deployment.method]
       );
+      await client.query(
+        `INSERT INTO source_fetch_jobs(contract_id,chain_id,address,status)
+         VALUES($1,$2,$3,'queued') ON CONFLICT(contract_id) DO NOTHING`,
+        [contract.rows[0].id,Number(record.chain_id),deployment.address]
+      );
     }
     const traceStatus = supported && unsupported ? "partial" : unsupported ? "unsupported" : "supported";
     await client.query(

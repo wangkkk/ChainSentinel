@@ -119,6 +119,7 @@ export async function fetchVerifiedSource(
     sourcifyBaseUrl?: string;
     etherscanBaseUrl?: string;
     request?: Fetcher;
+    allowSourcify?: boolean;
   } = {}
 ): Promise<VerifiedSourceBundle | null> {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid chain ID");
@@ -127,23 +128,29 @@ export async function fetchVerifiedSource(
   const sourcifyBase = options.sourcifyBaseUrl ?? "https://sourcify.dev/server";
   const etherscanBase = options.etherscanBaseUrl ?? "https://api.etherscan.io/v2/api";
 
-  try {
-    const base = new URL(sourcifyBase);
-    const prefix = base.pathname.replace(/\/+$/, "");
-    const url = new URL(`${prefix}/v2/contract/${chainId}/${address.toLowerCase()}`, base.origin);
-    url.searchParams.set("fields", "all");
-    const response = await requestJson(url, request);
-    if (response.status === 200) {
-      const source = fromSourcify(response.body);
-      if (source) return source;
-    } else if (response.status >= 500) {
-      // Continue to the independent explorer provider.
+  const providerErrors: string[] = [];
+  if (options.allowSourcify !== false) {
+    try {
+      const base = new URL(sourcifyBase);
+      const prefix = base.pathname.endsWith("/") ? base.pathname.slice(0, -1) : base.pathname;
+      const url = new URL(`${prefix}/v2/contract/${chainId}/${address.toLowerCase()}`, base.origin);
+      url.searchParams.set("fields", "all");
+      const response = await requestJson(url, request);
+      if (response.status === 200) {
+        const source = fromSourcify(response.body);
+        if (source) return source;
+      } else if (response.status === 429 || response.status >= 500) {
+        providerErrors.push(`Sourcify HTTP ${response.status}`);
+      }
+    } catch (error) {
+      providerErrors.push(error instanceof Error ? error.message : String(error));
     }
-  } catch {
-    // A provider outage must not prevent trying the configured fallback.
   }
 
-  if (!options.etherscanApiKey) return null;
+  if (!options.etherscanApiKey) {
+    if (providerErrors.length) throw new Error(providerErrors.join("; "));
+    return null;
+  }
   try {
     const url = new URL(etherscanBase);
     url.searchParams.set("chainid", String(chainId));
@@ -152,9 +159,16 @@ export async function fetchVerifiedSource(
     url.searchParams.set("address", address);
     url.searchParams.set("apikey", options.etherscanApiKey);
     const response = await requestJson(url, request);
+    if (response.status === 429 || response.status >= 500) {
+      throw new Error(`Etherscan HTTP ${response.status}`);
+    }
     if (response.status !== 200) return null;
-    return fromEtherscan(response.body);
-  } catch {
+    const source = fromEtherscan(response.body);
+    if (source) return source;
+    if (providerErrors.length) throw new Error(providerErrors.join("; "));
     return null;
+  } catch (error) {
+    providerErrors.push(error instanceof Error ? error.message : String(error));
+    throw new Error(providerErrors.join("; "));
   }
 }

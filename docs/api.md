@@ -118,6 +118,12 @@
 
 当前扫描 Runner 仅预装 Solidity 0.8.30。其他编译器版本的已验证源码仍会保存，但扫描任务会按 Runner 能力明确阻塞，不会使用错误版本编译。
 
+## 自动发现后的源码采集
+
+发现 Worker 会为新合约创建数据库 outbox 记录，由独立 Source Worker 异步处理。自动批量采集只调用配置的 Etherscan API V2，并按 `SOURCE_FETCH_DELAY_MS` 限速；未配置 Etherscan Key 时，合约会标记为 `not_configured`，不会批量请求 Sourcify。Sourcify API 仅用于单合约按需查询，遵守其不允许批量遍历合约接口的使用要求。
+
+`POST /api/v1/contracts/{chainId}/{address}/source-scan` 可按需查询 Sourcify API v2，并在配置 Key 时回退 Etherscan。成功后保存源码版本并创建扫描任务。
+
 ## 合约档案
 
 `GET /api/v1/contracts?page=1&pageSize=25&chainId=1&search=0xabc&verified=false`
@@ -126,7 +132,7 @@
 
 `GET /api/v1/contracts/{chainId}/{address}`
 
-返回指定链上合约的基本信息、部署记录、最近扫描任务和标准化漏洞列表。
+返回指定链上合约的基本信息、源码采集状态、部署记录、最近扫描任务和标准化漏洞列表。源码采集状态包括 pending、fetching、verified、not_found、not_configured 和 failed。
 
 ## 统计概览
 

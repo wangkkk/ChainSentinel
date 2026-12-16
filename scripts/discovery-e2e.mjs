@@ -33,9 +33,12 @@ const completed = await waitFor(async () => {
 }, "historical discovery job to complete");
 
 if (String(completed.next_block) !== "101") throw new Error(`Unexpected next block: ${completed.next_block}`);
-const detailResponse = await fetch(`${api}/api/v1/contracts/1/${contract}`);
-if (!detailResponse.ok) throw new Error(`Contract detail returned HTTP ${detailResponse.status}`);
-const detail = await detailResponse.json();
+const detail = await waitFor(async () => {
+  const response = await fetch(`${api}/api/v1/contracts/1/${contract}`);
+  if (!response.ok) throw new Error(`Contract detail returned HTTP ${response.status}`);
+  const payload = await response.json();
+  return payload.data.contract.source_status === "not_configured" ? payload : null;
+}, "source worker to record missing Etherscan configuration");
 if (detail.data.deployments.length !== 1) throw new Error(`Expected one deployment, received ${detail.data.deployments.length}`);
 if (detail.data.deployments[0].creation_method !== "create") throw new Error("Unexpected creation method");
 
