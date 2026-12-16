@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是发现新部署合约、获取已验证源码、执行分层安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 当前已具备合约源码提交、扫描任务队列、漏洞归一化和 PostgreSQL 持久化基础。项目正在接入隔离式 Slither 执行器；链上自动发现、浏览器源码采集、管理后台和自动通知尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 当前已具备手动源码提交、BullMQ 任务队列、隔离式 Slither 执行器、漏洞归一化和 PostgreSQL 持久化。CI 已验证真实重入样例检测及 API 到数据库的完整扫描链路；链上自动发现、浏览器已验证源码采集、管理后台和自动通知尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -67,7 +67,7 @@
    - 扫描服务：`http://localhost:8000/health`
    - 引擎列表：`http://localhost:8000/api/v1/engines`
 
-提交源码使用 `POST /api/v1/scans`，通过 `GET /api/v1/scans/{taskId}` 查询任务状态。只有执行器、编译器和源码条件均满足时才会真正执行 Slither；否则任务会明确标记为阻塞或失败。详细说明见[API 文档](docs/api.md)。
+提交源码使用 `POST /api/v1/scans`，通过 `GET /api/v1/scans/{taskId}` 查询任务状态。只有执行器、编译器和源码条件均满足时才会真正执行 Slither；否则任务会明确标记为阻塞或失败。启动服务后，可运行 `python scripts/scan-e2e.py` 验证完整扫描链路。详细说明见[API 文档](docs/api.md)。
 
 ## 文档
 

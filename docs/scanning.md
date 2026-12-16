@@ -53,3 +53,7 @@ PostgreSQL 集成测试已覆盖跨引擎去重、证据来源、严重程度选
 ## 链连接测试
 
 CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查，验证链 ID 和区块高度。这只能证明 RPC 可连接，不代表链监听、合约发现或漏洞扫描已经实现。
+
+## 完整链路验证
+
+CI 会启动完整 Docker Compose 环境，提交本地重入测试合约，等待 Worker 执行 Slither，并验证 reentrancy-eth 漏洞及证据已经写入 PostgreSQL，最后通过 findings API 读取。该测试只分析本地测试源码，不向公开链发送交易，也不对公开合约进行攻击性测试。

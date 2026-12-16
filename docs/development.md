@@ -67,4 +67,4 @@ docker compose -f deploy/docker-compose.yml up -d --build
 python scripts/scan-e2e.py
 ```
 
-脚本通过 API 提交一份仅用于测试的重入漏洞样例，轮询任务状态，再通过 findings API 检查漏洞是否已写入 PostgreSQL 并能正常返回。测试结束后可执行 `docker compose -f deploy/docker-compose.yml down -v` 清理容器和测试数据；注意该命令会删除 Compose 数据卷。
+脚本通过 API 提交一份仅用于测试的重入漏洞样例，轮询任务状态，再通过 findings API 检查漏洞是否已写入 PostgreSQL 并能正常返回。该流程已在 GitHub Actions 的完整 Docker Compose 环境中验证通过。测试结束后可执行 `docker compose -f deploy/docker-compose.yml down -v` 清理容器和测试数据；注意该命令会删除 Compose 数据卷。
