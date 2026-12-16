@@ -13,7 +13,7 @@ Continue the ChainSentinel implementation until every unfinished project feature
 - Human disclosure approval workflows.
 - Notification delivery status tracking.
 
-Do not implement those excluded areas unless the owner later changes the instruction. Email and Telegram notification delivery itself is in scope, but it must be explicitly triggered by an authorized operator with supplied recipient/content; never send vulnerability disclosures automatically or bypass the project's defensive-use safeguards.
+Do not implement those excluded areas unless the owner later changes the instruction. Email and Telegram delivery is in scope. External messages to affected projects or contacts must be explicitly triggered by an authorized operator with supplied recipient/content. Optional automatic alerts are permitted only to deployment-configured internal operator channels, must be disabled by default, and must never act as automatic vulnerability disclosure.
 
 ## Non-negotiable repository rules
 
