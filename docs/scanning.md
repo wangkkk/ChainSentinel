@@ -30,7 +30,7 @@ Aderyn 已不再作为默认引擎依赖。新部署不应依赖已归档且不�
 
 API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务再通过内部隔离网络调用 Runner。
 
-Runner 是独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Runner 当前固定预装 Slither 0.11.6 和 solc 0.8.30；仅当提交的编译器版本匹配时执行。其他版本会明确阻塞，不会自动联网下载编译器。
+Runner 是独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Slither Runner 固定预装 Slither 0.11.6 和 solc 0.8.30；Wake Runner 固定预装 eth-wake 5.0.0 和 Wake SVM solc 0.8.30。两个引擎均只在提交的编译器版本匹配时执行，不会在扫描期间联网下载编译器。Wake 与 Slither 位于独立的隔离容器，使用相同的源码包但各自编译和分析。Wake Runner 只接收 `.sol` 文件，不加载用户提供的 Python 插件或 Wake detector。
 
 Slither 输出会转换为统一 Finding 结构，保留规则 ID、描述、严重程度、置信度、源码位置和原始 JSON。编译失败、超时、输出超限、无效 JSON 和 Runner 不可用均会返回明确状态，不会当作零漏洞。无效 JSON 或 JSON success=false 会将整个引擎结果标记为 failed；JSON success=true 时，即使 Slither 因检测到问题返回非零退出码，也按有效分析结果处理。
 
@@ -56,7 +56,7 @@ CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查
 
 ## 完整链路验证
 
-CI 会启动完整 Docker Compose 环境，提交本地重入测试合约，等待 Worker 执行 Slither，并验证 reentrancy-eth 漏洞及证据已经写入 PostgreSQL，最后通过 findings API 读取。该测试只分析本地测试源码，不向公开链发送交易，也不对公开合约进行攻击性测试。
+CI 会启动完整 Docker Compose 环境，提交包含重入与 tx.origin 风险的本地测试合约，等待 Worker 分别执行 Slither 和 Wake，并验证 reentrancy-eth 与 tx-origin 漏洞及引擎证据已经写入 PostgreSQL，最后通过 findings API 读取。该测试只分析本地测试源码，不向公开链发送交易，也不对公开合约进行攻击性测试。
 
 ## 多文件源码包
 

@@ -25,3 +25,5 @@
 Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
 Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，可通过历史发现 API 创建有限区块范围任务；Worker 会校验 RPC 返回的链 ID。RPC 配置不会自动启动持续区块监听。Etherscan API Key 目前尚未接入源码采集。
+
+- `WAKE_TIMEOUT_SECONDS`：Wake 单次分析的超时时间，单位秒，默认 120。
