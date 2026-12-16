@@ -1,13 +1,13 @@
 # Database model
 
-The initial SQL bootstrap is `database/001_initial.sql`.
+The baseline schema is `database/001_initial.sql`. Incremental migrations live in `database/migrations/` and are applied by the API at startup. Applied versions are recorded in `schema_migrations`.
 
 | Table | Purpose |
 |---|---|
 | chains | Supported networks and enablement |
 | contracts | Unique contract per chain/address |
 | contract_versions | Source and bytecode snapshots |
-| scan_tasks | Scan lifecycle |
+| scan_tasks | Scan lifecycle and source-version reference |
 | scan_results | Per-engine execution result and raw output |
 | vulnerabilities | Deduplicated normalized findings |
 | vulnerability_evidence | Evidence linked to engine runs |
@@ -16,10 +16,17 @@ The initial SQL bootstrap is `database/001_initial.sql`.
 ## Modeling decisions
 
 - A contract is identified by `(chain_id, address)`.
-- Contract versions are separate from contract identity, allowing proxy implementation or source changes to be tracked.
+- Contract versions are separate from contract identity. Source bundles are stored as JSONB and identified by a SHA-256 source hash.
+- A scan task references the exact contract version submitted for analysis.
 - One scan task may invoke several engines, so tasks and engine results are separate.
 - Vulnerabilities are deduplicated by contract and stable fingerprint.
 - Evidence is retained per engine run to preserve provenance.
 - Notifications default to `pending_review`.
 
-This is an initial schema, not a finalized migration system. Versioned migrations and a repository-level data access layer remain future work.
+## Current persistence behavior
+
+The API uses a PostgreSQL connection pool. Scan submission writes or updates the contract, stores the source bundle/version, and inserts a UUID task in one transaction. It then enqueues the task in BullMQ. If queue submission fails, the persisted task is marked failed.
+
+The worker records `queued`, `running`, `blocked`, `failed`, or `completed` state transitions. Engine results are stored separately when the scanner reports a completed run. Finding persistence and cross-engine deduplication are not implemented yet.
+
+The migration runner applies the idempotent baseline once and then sorted SQL files in `database/migrations`. Backups and migration rollback procedures still need to be added before production use.
