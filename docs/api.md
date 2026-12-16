@@ -9,7 +9,7 @@
 - `POST /api/v1/auth/login`：使用邮箱和密码登录，成功后设置 HttpOnly、SameSite=Strict 会话 Cookie。失败次数按邮箱和来源 IP 分别限流，超限返回 HTTP 429；默认 15 分钟内邮箱最多失败 10 次、IP 最多失败 40 次，可通过 `AUTH_LOGIN_*` 配置。
 - `POST /api/v1/auth/logout`：注销当前会话。
 - `GET /api/v1/auth/me`：查询当前身份和角色。
-- `POST /api/v1/auth/password`：修改当前用户密码，撤销其他会话。
+- `POST /api/v1/auth/password`：修改当前用户密码，撤销其他会话；若账号启用了 MFA，还必须提供当前 TOTP 或未使用的恢复码。
 - `GET /api/v1/auth/mfa/status`：查询当前账号 MFA 状态。
 - `POST /api/v1/auth/mfa/setup`：生成 TOTP 密钥和 otpauth URI（需配置 `AUTH_ENCRYPTION_KEY`）。
 - `POST /api/v1/auth/mfa/enable`：验证 6 位动态口令并启用 MFA，一次性返回 10 个恢复码。
