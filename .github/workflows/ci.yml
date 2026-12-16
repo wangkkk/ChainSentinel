@@ -115,6 +115,9 @@ jobs:
         run: node scripts/discovery-e2e.mjs
       - name: Verify continuous contract monitoring end to end
         run: node scripts/live-monitor-e2e.mjs
+      - name: Verify full backup and restore cycle
+        run: bash scripts/backup-restore-e2e.sh
+
       - name: Show service logs when the end-to-end test fails
         if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --no-color
