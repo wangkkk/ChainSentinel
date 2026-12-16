@@ -13,10 +13,10 @@ const settings: FindingAlertSettings = {
   TELEGRAM_BOT_TOKEN: "test-telegram"
 };
 const finding = (severity: string): Finding => ({
+  engine: "test-engine",
   fingerprint: severity + "-fingerprint",
   title: severity + " issue",
   description: "Test finding",
-  category: "access-control",
   severity: severity as Finding["severity"],
   confidence: "high",
   file: "src/Vault.sol",
