@@ -30,7 +30,12 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
   const start = BigInt(record.next_block);
   const end = BigInt(record.end_block);
   const chunkEnd = start + BigInt(record.chunk_size) - 1n > end ? end : start + BigInt(record.chunk_size) - 1n;
-  await db.query("UPDATE discovery_jobs SET status='running',started_at=COALESCE(started_at,NOW()),updated_at=NOW() WHERE id=$1",[job.data.jobId]);
+  const started = await db.query(
+    `UPDATE discovery_jobs SET status='running',started_at=COALESCE(started_at,NOW()),updated_at=NOW()
+     WHERE id=$1 AND status IN ('queued','running') RETURNING status`,
+    [job.data.jobId]
+  );
+  if (!started.rowCount) return;
 
   let supported = 0, unsupported = 0;
   const deployments = [];
