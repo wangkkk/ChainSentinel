@@ -1,11 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { config, getChainRpcUrl } from "./config.js";
+import { config, getChainRpcUrls } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { discoverBlockDeployments, RpcClient } from "./chain-discovery.js";
 import { getReorgAncestor, getSafeHead } from "./live-monitor-utils.js";
 
 type Chain = "ethereum" | "bsc" | "base";
 interface RpcBlock { number: string; hash: string }
+
+const rpcClients = new Map<Chain, RpcClient>();
 
 const chains: Array<{ name: Chain; chainId: number }> = [
   { name: "ethereum", chainId: 1 },
@@ -84,9 +86,13 @@ async function persistBlock(
 }
 
 async function processChain(chain: { name: Chain; chainId: number }): Promise<void> {
-  const url = getChainRpcUrl(chain.name);
-  if (!url) return;
-  const rpc = new RpcClient(url);
+  const urls = getChainRpcUrls(chain.name);
+  if (!urls.length) return;
+  let rpc = rpcClients.get(chain.name);
+  if (!rpc) {
+    rpc = new RpcClient(urls, fetch, BigInt(chain.chainId));
+    rpcClients.set(chain.name, rpc);
+  }
   const actualChainId = BigInt(await rpc.call<string>("eth_chainId", []));
   if (actualChainId !== BigInt(chain.chainId)) {
     throw new Error(`RPC chain ID mismatch for ${chain.name}: expected ${chain.chainId}, received ${actualChainId}`);
