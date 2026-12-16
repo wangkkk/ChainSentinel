@@ -83,6 +83,14 @@ await expectStatus(await request(apiBase, "/api/v1/scans", { method: "POST", coo
 await expectStatus(await request(apiBase, "/api/v1/users", { cookie: viewerCookie }), 403, "Viewer user listing");
 await expectStatus(await request(apiBase, "/api/v1/audit-logs", { cookie: viewerCookie }), 403, "Viewer audit listing");
 
+const analystEmail = "analyst@chainsentinel.test";
+const analystPassword = "analyst-password-123";
+const analystCreate = await request(apiBase, "/api/v1/users", {
+  method: "POST", cookie: adminCookie,
+  body: { email: analystEmail, password: analystPassword, role: "analyst" }
+});
+await expectStatus(analystCreate, 201, "Create analyst");
+const analystCookie = await login(apiBase, analystEmail, analystPassword);
 const mfaSetupResponse = await request(apiBase, "/api/v1/auth/mfa/setup", { method: "POST", cookie: analystCookie, body: {} });
 await expectStatus(mfaSetupResponse, 200, "Start TOTP enrollment");
 const mfaSetup = (await mfaSetupResponse.json()).data;
@@ -99,16 +107,6 @@ await expectStatus(recoveryLogin, 200, "Accept a recovery code");
 const reusedRecovery = await request(apiBase, "/api/v1/auth/login", { method: "POST", body: { email: analystEmail, password: analystPassword, totpCode: recoveryCodes[0] } });
 await expectStatus(reusedRecovery, 401, "Reject a reused recovery code");
 await expectStatus(await request(apiBase, "/api/v1/auth/mfa/disable", { method: "POST", cookie: analystMfaCookie, body: { currentPassword: analystPassword, code: totp(mfaSetup.secret) } }), 200, "Disable TOTP MFA with password and current code");
-
-
-const analystEmail = "analyst@chainsentinel.test";
-const analystPassword = "analyst-password-123";
-const analystCreate = await request(apiBase, "/api/v1/users", {
-  method: "POST", cookie: adminCookie,
-  body: { email: analystEmail, password: analystPassword, role: "analyst" }
-});
-await expectStatus(analystCreate, 201, "Create analyst");
-const analystCookie = await login(apiBase, analystEmail, analystPassword);
 await expectStatus(await request(apiBase, "/api/v1/scans", {
   method: "POST", cookie: analystCookie, body: {}
 }), 400, "Analyst may submit scans");
