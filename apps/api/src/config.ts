@@ -26,6 +26,9 @@ const schema = z.object({
   EXPORT_MAX_ROWS_PER_SHEET: z.coerce.number().int().min(10000).max(500000).default(100000),
   RESEND_API_KEY: z.string().default(""),
   EMAIL_FROM: z.string().default(""),
+  EMAIL_VERIFICATION_REQUIRED: z.enum(["true","false"]).default("false").transform(value => value === "true"),
+  EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  WEB_BASE_URL: z.string().url().default("http://localhost:3001"),
   TELEGRAM_BOT_TOKEN: z.string().default(""),
   TELEGRAM_DEFAULT_CHAT_ID: z.string().default(""),
   DISCOVERY_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
@@ -51,6 +54,9 @@ export const config = schema.superRefine((value, context) => {
   }
   if (value.BOOTSTRAP_ADMIN_EMAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.BOOTSTRAP_ADMIN_EMAIL)) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_EMAIL"], message: "Bootstrap admin email is invalid" });
+  }
+  if (value.EMAIL_VERIFICATION_REQUIRED && (!value.RESEND_API_KEY || !value.EMAIL_FROM)) {
+    context.addIssue({ code:"custom",path:["EMAIL_VERIFICATION_REQUIRED"],message:"Email verification requires RESEND_API_KEY and EMAIL_FROM" });
   }
   if (value.AUTH_ENCRYPTION_KEY && Buffer.from(value.AUTH_ENCRYPTION_KEY,"base64").length !== 32) {
     context.addIssue({ code:"custom",path:["AUTH_ENCRYPTION_KEY"],message:"AUTH_ENCRYPTION_KEY must be a base64-encoded 32-byte key" });
