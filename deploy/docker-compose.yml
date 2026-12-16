@@ -37,6 +37,9 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       SERVICE_ROLE: api
+      EXPORTS_DIR: /data/exports
+    volumes:
+      - exports_data:/data/exports
     ports:
       - "3000:3000"
     depends_on:
@@ -85,6 +88,26 @@ services:
       api:
         condition: service_healthy
       scanner:
+        condition: service_healthy
+    restart: unless-stopped
+  export-worker:
+    image: node:22-alpine
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+      - exports_data:/data/exports
+    command: sh -c "corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm --filter @chainsentinel/api dev:export-worker"
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://chainsentinel:${POSTGRES_PASSWORD:-change-me}@postgres:5432/chainsentinel
+      REDIS_URL: redis://redis:6379
+      EXPORTS_DIR: /data/exports
+      SERVICE_ROLE: worker
+      API_ACCESS_TOKEN: ""
+      BOOTSTRAP_ADMIN_EMAIL: ""
+      BOOTSTRAP_ADMIN_PASSWORD: ""
+    depends_on:
+      api:
         condition: service_healthy
     restart: unless-stopped
   discovery-worker:
@@ -273,3 +296,4 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  exports_data:
