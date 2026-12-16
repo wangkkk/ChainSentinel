@@ -9,7 +9,7 @@
 - PostgreSQL 集成测试，覆盖跨引擎去重、证据来源、严重程度合并和事务回滚。
 - Ethereum、BNB Smart Chain、Base 主网只读 RPC 连通性检查。
 - 独立 Slither Runner 首版：独立容器、内部网络、非特权用户和资源限制。
-- Slither JSON 输出解析及统一 Finding 映射。
+- Slither JSON 输出解析及统一 Finding 映射；使用 JSON success 字段判断分析结果，避免将含漏洞告警的非零退出码误判为扫描失败。
 - Runner 与扫描服务之间的内部 HTTP 调用。
 - Runner 单元测试、CI 镜像构建和真实 Slither 容器冒烟测试；使用重入漏洞样例确认规则检出，并用正常样例检查误报边界。
 
