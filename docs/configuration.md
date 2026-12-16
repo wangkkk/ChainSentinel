@@ -23,7 +23,10 @@
 | LIVE_MONITOR_MAX_BLOCKS_PER_POLL | 20 | 每轮每条链最多处理的区块数 |
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
-| BASE_RPC_URL | 空 | Base RPC 地址 |
+| BASE_RPC_URL | 空 | Base RPC 地址（兼容单节点配置） |
+| ETHEREUM_RPC_URLS / BSC_RPC_URLS / BASE_RPC_URLS | 空 | 逗号分隔的 RPC 节点列表；按顺序轮询并在 429、5xx、超时或链 ID 不匹配时切换 |
+| RPC_MIN_INTERVAL_MS | 100 | 每个 RPC 节点的最小请求间隔，按节点独立限速 |
+| RPC_FAILOVER_COOLDOWN_MS | 30000 | RPC 节点失败后的最大退避基准；连续失败采用指数退避，错误节点暂时熔断 |
 | SOURCIFY_API_BASE_URL | https://sourcify.dev/server | Sourcify API v2 地址 |
 | ETHERSCAN_API_BASE_URL | https://api.etherscan.io/v2/api | Etherscan API V2 地址 |
 | ETHERSCAN_API_KEY | 空 | Etherscan API Key；自动批量源码采集需要配置 |
@@ -36,10 +39,10 @@
 | MYTHRIL_RUNNER_TIMEOUT_SECONDS | 220 | Scanner 等待 Mythril Runner 的超时秒数 |
 | MYTHRIL_TIMEOUT_SECONDS | 180 | Mythril 单次符号执行超时秒数 |
 
-Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。Web 管理后台通过服务端代理调用 API，并将同一个 Token 作为 `CHAIN_SENTINEL_API_TOKEN` 使用，不会把密钥暴露给浏览器。默认地址为 `http://localhost:3001`。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
+Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。Web 管理后台通过 HttpOnly 用户会话 Cookie 和服务端代理调用 API；服务级 Token 不注入 Web 容器，也不会暴露给浏览器。默认地址为 `http://localhost:3001`。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
-Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
+当前 Slither/Wake/Mythril 与 Foundry/Echidna Runner 固定预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置一个或多个 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
 - `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
 - Mythril 默认不启动。配置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012` 后，使用 `docker compose --profile mythril up -d` 启动可选服务。Mythril Runner 的内存上限为 4 GiB，资源不足时不要与高并发扫描同时运行。
-- 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。自动批量源码采集仅使用 Etherscan API V2，按请求间隔限速；未配置 API Key 时标记为 not_configured。Sourcify API v2 仅用于单合约按需查询，不用于遍历大量地址。
+- 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。多节点配置优先使用 RPC_URLS，旧的单节点 RPC_URL 仍兼容。自动批量源码采集仅使用 Etherscan API V2，按请求间隔限速；未配置 API Key 时标记为 not_configured。Sourcify API v2 仅用于单合约按需查询，不用于遍历大量地址。
