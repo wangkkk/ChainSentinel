@@ -49,4 +49,10 @@ if (!statsResponse.ok) throw new Error(`Statistics returned HTTP ${statsResponse
 const stats = await statsResponse.json();
 if (stats.data.totals.deployments < 1 || stats.data.totals.contracts < 1) throw new Error("Statistics did not include the discovered deployment");
 
-console.log("Historical discovery, contract archive and statistics end-to-end test passed.");
+const exportResponse = await fetch(`${api}/api/v1/exports/contracts.xlsx?chainId=1`);
+if (!exportResponse.ok) throw new Error(`Excel export returned HTTP ${exportResponse.status}`);
+if (!exportResponse.headers.get("content-type")?.includes("spreadsheetml.sheet")) throw new Error("Excel export returned the wrong content type");
+const exportBytes = Buffer.from(await exportResponse.arrayBuffer());
+if (exportBytes.length < 100 || exportBytes.readUInt32LE(0) !== 0x04034b50) throw new Error("Excel export is not a valid ZIP/XLSX package");
+
+console.log("Historical discovery, archive, statistics and Excel export end-to-end test passed.");

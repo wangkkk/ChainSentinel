@@ -129,3 +129,13 @@
 ## 安全提示
 
 当前 API 尚未实现用户身份认证和权限控制。不要将 API 端口直接暴露到公网；应仅在可信内网或受访问控制的反向代理之后使用。
+
+## Excel 导出
+
+`GET /api/v1/exports/contracts.xlsx`
+
+导出多工作表 Excel 文件，包含概览、合约档案、部署记录、漏洞记录和扫描历史。可通过 `chainId` 限定链，例如：
+
+`GET /api/v1/exports/contracts.xlsx?chainId=1`
+
+每类明细最多导出 10,000 行，避免同步导出占用过多内存。所有文本字段均写入 Excel inline string 单元格，不会作为公式执行；超过上限的数据需后续使用异步导出任务。
