@@ -8,6 +8,7 @@
 - 增加管理员手动触发的 Resend 邮件与 Telegram 外部通知；可选内部新漏洞告警默认关闭，只发送到部署者配置的运维渠道，不提供通知投递状态跟踪。
 - 增加 Foundry 单元测试和 Echidna 属性模糊测试的隔离 Runner、异步任务和资源限制。
 - 增加多 RPC 节点轮询、故障退避、链 ID 校验、节点级请求限速和方法能力缓存。
+- Slither/自定义 AST Runner 增加 Solidity 多版本预装矩阵，并串行化共享编译器切换，避免并发分析误用编译器。
 - 增加 Oracle Cloud 部署指南、Caddy TLS 配置、健康检查以及 PostgreSQL/Redis/导出文件备份恢复脚本。
 - 新增项目级持续开发 Skill，明确 develop-only 规则、验收流程和本轮排除范围。
 
