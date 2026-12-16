@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development","test","production"]).default("development"),
+  SERVICE_ROLE: z.enum(["api","worker"]).default("api"),
   API_HOST: z.string().default("0.0.0.0"),
   API_PORT: z.coerce.number().int().positive().default(3000),
   API_ACCESS_TOKEN: z.string().default(""),
@@ -42,7 +43,7 @@ export const config = schema.superRefine((value, context) => {
   if (value.NODE_ENV === "production" && value.BOOTSTRAP_ADMIN_PASSWORD && value.BOOTSTRAP_ADMIN_PASSWORD.length < 16) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_PASSWORD"], message: "Bootstrap admin password must contain at least 16 characters" });
   }
-  if (value.NODE_ENV === "production" && value.API_ACCESS_TOKEN.length < 32) {
+  if (value.NODE_ENV === "production" && value.SERVICE_ROLE === "api" && value.API_ACCESS_TOKEN.length < 32) {
     context.addIssue({ code: "custom", path: ["API_ACCESS_TOKEN"], message: "API_ACCESS_TOKEN must contain at least 32 characters in production" });
   }
 }).parse(process.env);
