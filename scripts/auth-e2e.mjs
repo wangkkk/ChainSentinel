@@ -65,6 +65,7 @@ async function expectStatus(response, status, label) {
 
 const adminCookie = await login(apiBase, adminEmail, adminPassword);
 const adminMe = await (await request(apiBase, "/api/v1/auth/me", { cookie: adminCookie })).json();
+await expectStatus(await request(apiBase, "/api/v1/auth/email/verify", { method: "POST", body: { token: "invalid" } }), 400, "Expose email verification confirmation without login");
 assert(adminMe.data.role === "admin", "Bootstrap account must have admin role");
 
 const viewerEmail = "viewer@chainsentinel.test";
@@ -75,6 +76,8 @@ const viewerCreate = await request(apiBase, "/api/v1/users", {
 });
 await expectStatus(viewerCreate, 201, "Create viewer");
 const viewer = (await viewerCreate.json()).data;
+assert(viewer.email_verified_at, "Email verification should be considered complete when the feature is disabled");
+await expectStatus(await request(apiBase, `/api/v1/users/${viewer.id}/verification`, { method: "POST", cookie: adminCookie, body: {} }), 409, "Reject verification resend when email verification is disabled");
 const viewerCookie = await login(apiBase, viewerEmail, viewerPassword);
 const viewerCookieOther = await login(apiBase, viewerEmail, viewerPassword);
 
