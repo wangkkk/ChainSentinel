@@ -76,3 +76,27 @@ def test_member_access_rule_falls_back_to_typed_ir_variable_reads():
         irs=[]
     )
     assert custom.matches(None, rule(), fake_node)
+
+
+def test_run_matches_function_visibility_and_modifier_usage(monkeypatch, tmp_path):
+    source = tmp_path / "src" / "Vault.sol"
+    source.parent.mkdir()
+    source.write_text("contract Vault {}")
+    filename = SimpleNamespace(relative="src/Vault.sol", short="Vault.sol", absolute=str(source))
+    mapping = SimpleNamespace(lines=[8, 10], filename=filename)
+    function = SimpleNamespace(
+        name="withdraw", visibility="external", modifiers=[
+            SimpleNamespace(modifier=SimpleNamespace(name="onlyOwner"))
+        ], nodes=[], source_mapping=mapping
+    )
+    contract = SimpleNamespace(name="Vault", functions_declared=[function], functions=[function])
+    monkeypatch.setattr(custom, "Slither", lambda target: SimpleNamespace(contracts_derived=[contract], contracts=[contract]))
+    visibility = rule()
+    visibility["id"] = "custom.external-entry"
+    visibility["match"] = {"type": "function_visibility", "visibility": "external"}
+    modifier = rule()
+    modifier["id"] = "custom.only-owner"
+    modifier["match"] = {"type": "modifier_usage", "name": "onlyOwner"}
+    findings = custom.run(tmp_path, [visibility, modifier])
+    assert {finding["ruleId"] for finding in findings} == {"custom.external-entry", "custom.only-owner"}
+    assert all(finding["line"] == 8 for finding in findings)
