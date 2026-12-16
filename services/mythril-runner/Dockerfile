@@ -18,7 +18,7 @@ RUN mkdir -p /home/mythril/.solc-select \
     && chown -R mythril:mythril /home/mythril \
     && solc-select install 0.8.30 \
     && solc-select use 0.8.30 \
-    && myth --version
+    && myth version
 
 COPY --chown=mythril:mythril app ./app
 COPY --chown=mythril:mythril tests ./tests

@@ -138,7 +138,7 @@ def parse_findings(payload: dict, entrypoint: str) -> list[dict]:
 @app.get("/health")
 def health():
     try:
-        version = subprocess.run(["myth", "--version"], capture_output=True, text=True, timeout=5, check=True).stdout.strip()
+        version = subprocess.run(["myth", "version"], capture_output=True, text=True, timeout=5, check=True).stdout.strip()
         solc = subprocess.run(["solc", "--version"], capture_output=True, text=True, timeout=5, check=True).stdout
     except (OSError, subprocess.SubprocessError) as error:
         return {"status": "degraded", "service": "mythril-runner", "error": str(error)[:500]}

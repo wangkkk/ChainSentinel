@@ -166,6 +166,35 @@ services:
       retries: 10
       start_period: 90s
     restart: unless-stopped
+  mythril-runner:
+    profiles: ["mythril"]
+    build:
+      context: ../services/mythril-runner
+      dockerfile: Dockerfile
+    environment:
+      SOLC_SELECT_HOME: /home/mythril/.solc-select
+      SUPPORTED_SOLC_VERSION: "0.8.30"
+      MYTHRIL_TIMEOUT_SECONDS: ${MYTHRIL_TIMEOUT_SECONDS:-180}
+    networks:
+      - scanner-isolated
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,noexec,nosuid,nodev
+      - /home/mythril/.mythril:size=32m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 4g
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8012/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: unless-stopped
   rpc-mock:
     image: node:22-alpine
     profiles: ["test"]
