@@ -110,4 +110,16 @@ await expectStatus(await request(webBase, `/api/v1/users/${viewer.id}`, {
   method: "PATCH", cookie: webCookie, body: { isActive: false }
 }), 200, "Next.js proxy must forward PATCH requests");
 
-console.log("Authentication E2E passed: login, RBAC, account lifecycle, password rotation, audit log and web proxy.");
+const bruteForceEmail = "rate-limit@chainsentinel.test";
+for (let attempt = 0; attempt < 10; attempt++) {
+  await expectStatus(await request(apiBase, "/api/v1/auth/login", {
+    method: "POST", body: { email: bruteForceEmail, password: "wrong-password" }
+  }), 401, `Failed login attempt ${attempt + 1}`);
+}
+const limited = await request(apiBase, "/api/v1/auth/login", {
+  method: "POST", body: { email: bruteForceEmail, password: "wrong-password" }
+});
+await expectStatus(limited, 429, "Block repeated login attempts");
+assert(Number(limited.headers.get("retry-after")) >= 60, "Rate limit must include a Retry-After header");
+
+console.log("Authentication E2E passed: login, RBAC, account lifecycle, password rotation, audit log, proxy and brute-force protection.");
