@@ -70,7 +70,7 @@ export const config = schema.superRefine((value, context) => {
     context.addIssue({ code:"custom",path:["EMAIL_VERIFICATION_REQUIRED"],message:"Email verification requires RESEND_API_KEY and EMAIL_FROM" });
   }
   const alertRecipients = value.ALERT_EMAIL_TO.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
-  if (alertRecipients.length > 10 || alertRecipients.some((email) => !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+  if (alertRecipients.length > 10 || alertRecipients.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     context.addIssue({ code:"custom",path:["ALERT_EMAIL_TO"],message:"ALERT_EMAIL_TO must contain at most 10 valid email addresses" });
   }
   if (value.ALERTS_ENABLED && !(
