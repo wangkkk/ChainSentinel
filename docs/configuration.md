@@ -27,6 +27,10 @@
 | ETHEREUM_RPC_URLS / BSC_RPC_URLS / BASE_RPC_URLS | 空 | 逗号分隔的 RPC 节点列表；按顺序轮询并在 429、5xx、超时或链 ID 不匹配时切换 |
 | RPC_MIN_INTERVAL_MS | 100 | 每个 RPC 节点的最小请求间隔，按节点独立限速 |
 | RPC_FAILOVER_COOLDOWN_MS | 30000 | RPC 节点失败后的最大退避基准；连续失败采用指数退避，错误节点暂时熔断 |
+| ALERTS_ENABLED | false | 是否自动向运维人员发送新漏洞告警 |
+| ALERT_EMAIL_TO | 空 | 运维告警邮箱，多个地址用逗号或分号分隔 |
+| ALERT_TELEGRAM_CHAT_ID | 空 | 运维告警 Telegram Chat ID |
+| ALERT_MIN_SEVERITY | high | 自动告警最低严重级别：critical/high/medium/low |
 | SOURCIFY_API_BASE_URL | https://sourcify.dev/server | Sourcify API v2 地址 |
 | ETHERSCAN_API_BASE_URL | https://api.etherscan.io/v2/api | Etherscan API V2 地址 |
 | ETHERSCAN_API_KEY | 空 | Etherscan API Key；自动批量源码采集需要配置 |
