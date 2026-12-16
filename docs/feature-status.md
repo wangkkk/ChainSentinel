@@ -14,9 +14,9 @@
 | 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、生命周期 E2E |
 | Slither 检测基准库 | 已实现 | 多类别 Solidity fixture 和 safe baseline |
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
-| 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height |
+| 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height；多 RPC 故障切换和节点级限速已加入 |
 | Sourcify / Etherscan 源码采集 | 已实现 | API 适配器单元测试；自动批量 outbox 以 Etherscan 为主 |
-| 代理识别 | 已实现 | EIP-1967、Beacon、EIP-1167 代理关系测试 |
+| 代理识别 | 已实现 | EIP-1967、Beacon、EIP-1167 代理关系测试；Diamond 等模式待扩展 |
 | 合约档案、扫描列表、全局漏洞列表和统计 API | 已实现 | 合约列表、详情、统计 E2E；列表筛选 API 已加入 |
 | 同步 XLSX 导出 | 已实现 | 多工作表结构、公式注入防护测试；单类明细最多 10,000 行 |
 | 历史发现任务管理 | 已实现 | 列表、创建、查询、暂停、恢复、取消 API；模拟 RPC E2E 覆盖任务状态流转 |
@@ -35,6 +35,7 @@
 | 异步大型 Excel 导出 | 已实现，待 CI 验证 | BullMQ Export Worker、持久化任务、按用户授权下载、24 小时过期和共享卷文件清理；每工作表默认最多 100,000 行 |
 | Foundry / Echidna 深度模糊测试 | 已实现，待 CI 验证 | 异步任务、Foundry 单元测试与 Echidna 属性测试、独立容器、FFI 禁用、无外网、CPU/内存/进程/时间限制；当前使用本地模拟而非主网 Fork |
 | 生产环境部署与灾备验证 | 部分实现，待 CI 验证 | Oracle Cloud x86 AMD 部署指南、Caddy TLS、回环端口绑定、PostgreSQL/Redis/导出文件一致性备份与恢复、CI 恢复演练和容器健康检查已加入；仍需真实 OCI 环境长期运行、异地备份验证和负载测试 |
+| 多 RPC 故障切换与节点限速 | 已实现，待 CI 验证 | 多节点轮询、HTTP 429/5xx/超时/网络错误退避、链 ID 校验、单节点最小请求间隔 |
 | 登录防爆破 | 已编码，待 CI 验证 | PostgreSQL 持久化；邮箱和来源 IP 双维度失败次数限制，默认 15 分钟邮箱 10 次、IP 40 次 |
 
 ## 明确不在本轮开发范围
