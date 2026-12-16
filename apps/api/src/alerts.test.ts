@@ -48,3 +48,22 @@ test("does not send alerts when disabled or below the configured threshold", asy
   await sendFindingAlerts({chain:"1",address:"0x1111111111111111111111111111111111111111",findings:[finding("critical")],settings:{...settings,ALERTS_ENABLED:false}},fetcher);
   assert.equal(calls,0);
 });
+
+test("limits internal alert email destinations to ten valid addresses", async () => {
+  let emailBody = "";
+  const fetcher: typeof fetch = async (input, init) => {
+    if (String(input).includes("resend.com")) {
+      emailBody = String(init?.body ?? "");
+      return new Response(JSON.stringify({id:"email"}),{status:200});
+    }
+    return new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200});
+  };
+  await sendFindingAlerts({
+    chain:"1",address:"0x1111111111111111111111111111111111111111",
+    findings:[finding("high")],
+    settings:{...settings,ALERT_EMAIL_TO:"bad-address,"+Array.from({length:12},(_,i)=>"ops"+i+"@example.com").join(",")}
+  },fetcher);
+  const sent = JSON.parse(emailBody) as {to:string[]};
+  assert.equal(sent.to.length,10);
+  assert.ok(sent.to.every(value=>value.endsWith("@example.com")));
+});
