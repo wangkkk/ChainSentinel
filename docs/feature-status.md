@@ -17,16 +17,16 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Python scanner service | Initial | Request validation and engine inventory; no real engine execution |
 | Slither execution | Planned | Requires isolated runner and pinned compiler support |
 | Aderyn execution | Retired | Upstream project archived in November 2026; not a supported default dependency |
-| Finding normalization/deduplication | Initial | Canonical categories, engine-independent fingerprints, transactional persistence, task-scoped query API |
-| Finding repository integration tests | Initial | PostgreSQL-backed tests added to CI; latest run must pass before verification |
-| Chain RPC smoke checks | Initial | Read-only mainnet chain ID and block-height checks; no listeners or contract discovery |
+| Finding normalization/deduplication | Verified (CI) | PostgreSQL-backed persistence, cross-engine deduplication, severity merge and rollback tests pass |
+| Finding repository integration tests | Verified (CI) | PostgreSQL 16 integration tests pass |
+| Chain RPC smoke checks | Verified (CI) | Read-only mainnet chain ID and block-height checks pass; no listeners or contract discovery |
 | Chain listeners | Planned | Ethereum, BNB Chain, Base; backfill and reorg handling required |
 | Explorer source acquisition | Planned | API keys/rate limits to be handled |
 | Contract/version tracking | Initial | Manual source versions stored; automated ingestion pending |
 | API authentication and rate limiting | Planned | Do not expose API publicly until implemented |
 | Next.js dashboard | Planned | Not started |
 | Email / Telegram disclosure | Planned | Human approval; disabled by default |
-| CI | Initial | API typecheck/build/unit + PostgreSQL integration tests, Python tests, Compose config and read-only chain smoke checks |
+| CI | Initial | API typecheck/build/unit + PostgreSQL integration tests, Python tests, Compose config and read-only chain smoke checks pass; complete service startup remains unverified |
 
 ## Milestones
 
@@ -43,7 +43,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 - [x] BullMQ worker and task state transitions
 - [x] Source bundle input/storage model
 - [ ] Isolated Slither adapter
-- [ ] Finding normalization and persistence verified against PostgreSQL
+- [x] Finding normalization and persistence verified against PostgreSQL
 - [ ] API/worker/scanner end-to-end and failure-recovery tests
 
 ### M2 — Chain discovery
@@ -57,4 +57,4 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 - [ ] Contact verification and audit trail
 - [ ] Optional email/Telegram delivery with human approval
 
-A checked item means code has been added, not necessarily that the production workflow is verified. Update this table only after the corresponding CI or runtime evidence exists.
+A checked item means code has been added and the stated verification has passed. It does not imply that the overall production workflow is complete.
