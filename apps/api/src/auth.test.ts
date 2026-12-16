@@ -77,12 +77,16 @@ test("applies viewer and administrator role boundaries to session users", async 
       : null, true);
   app.get("/api/v1/contracts", async () => ({ ok: true }));
   app.post("/api/v1/scans", async () => ({ ok: true }));
+  app.post("/api/v1/auth/logout", async () => ({ ok: true }));
+  app.post("/api/v1/auth/password", async () => ({ ok: true }));
   app.get("/api/v1/users", async () => ({ ok: true }));
 
   try {
     const viewerCookie = { cookie: `cs_session=${viewerToken}` };
     assert.equal((await app.inject({ method: "GET",url: "/api/v1/contracts",headers: viewerCookie })).statusCode, 200);
     assert.equal((await app.inject({ method: "POST",url: "/api/v1/scans",headers: viewerCookie,payload: {} })).statusCode, 403);
+    assert.equal((await app.inject({ method: "POST",url: "/api/v1/auth/logout",headers: viewerCookie,payload: {} })).statusCode, 200);
+    assert.equal((await app.inject({ method: "POST",url: "/api/v1/auth/password",headers: viewerCookie,payload: {} })).statusCode, 200);
     assert.equal((await app.inject({ method: "GET",url: "/api/v1/users",headers: viewerCookie })).statusCode, 403);
     assert.equal((await app.inject({
       method: "POST",url: "/api/v1/scans",headers: { cookie: `cs_session=${adminToken}` },payload: {}
