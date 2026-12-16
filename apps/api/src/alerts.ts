@@ -1,4 +1,5 @@
 import type { Finding } from "@chainsentinel/shared";
+type AlertFinding = Pick<Finding, "title" | "severity"> & { description?: string | null; file?: string | null; line?: number | null };
 import { sendEmailNotification, sendTelegramNotification } from "./notifications.js";
 
 export interface FindingAlertSettings {
@@ -16,7 +17,7 @@ const severityRank: Record<string, number> = { critical: 4, high: 3, medium: 2, 
 export async function sendFindingAlerts(input: {
   chain: string;
   address: string;
-  findings: Finding[];
+  findings: AlertFinding[];
   settings: FindingAlertSettings;
 }, fetcher: typeof fetch = fetch): Promise<void> {
   const { settings } = input;
