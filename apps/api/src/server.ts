@@ -228,7 +228,8 @@ app.get("/api/v1/auth/me", async (request) => ({
 
 const changePasswordRequest = z.object({
   currentPassword: z.string().min(1).max(1024),
-  newPassword: z.string().min(12).max(256)
+  newPassword: z.string().min(12).max(256),
+  totpCode: z.string().max(64).optional()
 }).strict();
 
 app.post("/api/v1/auth/password", async (request, reply) => {
@@ -238,18 +239,50 @@ app.post("/api/v1/auth/password", async (request, reply) => {
   }
   const parsed = changePasswordRequest.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: "invalid_password_request" });
-  const result = await db.query("SELECT password_hash FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
-  if (!result.rowCount || !(await verifyPassword(parsed.data.currentPassword,result.rows[0].password_hash))) {
-    return reply.code(401).send({ error: "invalid_current_password" });
-  }
   const passwordHash = await hashPassword(parsed.data.newPassword);
-  await db.query("UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1",[user.id,passwordHash]);
-  await db.query("DELETE FROM user_sessions WHERE user_id=$1 AND id<>$2",[user.id,user.sessionId]);
-  await db.query(
-    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.password_change','user',$3)",
-    [user.id,user.email,user.id]
-  );
-  return reply.send({ data: { changed: true,otherSessionsRevoked: true } });
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    const result=await client.query(
+      "SELECT password_hash,totp_secret,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE FOR UPDATE",
+      [user.id]
+    );
+    if (!result.rowCount || !(await verifyPassword(parsed.data.currentPassword,result.rows[0].password_hash))) {
+      await client.query("ROLLBACK");
+      return reply.code(401).send({error:"invalid_current_password"});
+    }
+    if (result.rows[0].totp_enabled_at) {
+      if (!config.AUTH_ENCRYPTION_KEY || !parsed.data.totpCode) {
+        await client.query("ROLLBACK");
+        return reply.code(401).send({error:"mfa_code_required"});
+      }
+      let valid=false;
+      try { valid=verifyTotpCode(decryptTotpSecret(result.rows[0].totp_secret,config.AUTH_ENCRYPTION_KEY),parsed.data.totpCode); }
+      catch { valid=false; }
+      if (!valid) {
+        const consumed=await client.query(
+          "UPDATE mfa_recovery_codes SET used_at=NOW() WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL RETURNING id",
+          [user.id,hashRecoveryCode(user.id,parsed.data.totpCode)]
+        );
+        valid=Boolean(consumed.rowCount);
+      }
+      if (!valid) {
+        await client.query("ROLLBACK");
+        return reply.code(401).send({error:"invalid_mfa_code"});
+      }
+    }
+    await client.query("UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1",[user.id,passwordHash]);
+    await client.query("DELETE FROM user_sessions WHERE user_id=$1 AND id<>$2",[user.id,user.sessionId]);
+    await client.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.password_change','user',$3)",
+      [user.id,user.email,user.id]
+    );
+    await client.query("COMMIT");
+    return reply.send({ data: { changed: true,otherSessionsRevoked: true } });
+  } catch(error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
 });
 
 function notificationsAdminOnly(request: import("fastify").FastifyRequest): boolean {
