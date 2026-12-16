@@ -207,7 +207,7 @@ export default function Home() {
 }
 
 function Metric({label,value,hint,accent=false}:{label:string;value:unknown;hint:string;accent?:boolean}) {
-  return <div className={accent?"metric accent":"metric"}><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
+  return <div className={accent?"metric accent":"metric"}><span>{label}</span><strong>{String(value ?? "—")}</strong><small>{hint}</small></div>;
 }
 function PanelTitle({title,sub}:{title:string;sub:string}) { return <div className="panel-title"><div><h3>{title}</h3><p>{sub}</p></div><span className="panel-mark">CS / 01</span></div>; }
 function Empty({text}:{text:string}) { return <div className="empty">{text}</div>; }
