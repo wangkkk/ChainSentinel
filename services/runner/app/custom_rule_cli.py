@@ -95,45 +95,59 @@ def source_location(node, root: Path) -> tuple[str, int | None, int | None]:
     return str(path or ""), line, end_line
 
 
+def solidity_source_files(project_root: Path) -> list[Path]:
+    return sorted(
+        path for path in project_root.rglob("*.sol")
+        if path.is_file() and not any(part.startswith(".") for part in path.relative_to(project_root).parts)
+    )
+
+
 def run(project_root: Path, rules: list[dict]) -> list[dict]:
     normalized_rules = [validate_rule(rule) for rule in rules]
-    slither = Slither(str(project_root))
+    targets = solidity_source_files(project_root)
+    if not targets:
+        raise ValueError("No Solidity source files were provided.")
+
     findings = []
     seen = set()
-    contracts = getattr(slither, "contracts_derived", None) or slither.contracts
-    for contract in contracts:
-        functions = getattr(contract, "functions_declared", None) or contract.functions
-        for function in functions:
-            for node in function.nodes:
-                expression = getattr(node, "expression", None)
-                if expression is None:
-                    continue
-                for rule in normalized_rules:
-                    if not matches(expression, rule):
+    for target in targets:
+        # Slither's Python API expects a Solidity file or a recognized framework
+        # project, not an arbitrary directory containing source files.
+        slither = Slither(str(target))
+        contracts = getattr(slither, "contracts_derived", None) or slither.contracts
+        for contract in contracts:
+            functions = getattr(contract, "functions_declared", None) or contract.functions
+            for function in functions:
+                for node in function.nodes:
+                    expression = getattr(node, "expression", None)
+                    if expression is None:
                         continue
-                    file_path, line, end_line = source_location(node, project_root)
-                    key = (rule["id"], contract.name, function.name, file_path, line)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    findings.append({
-                        "engine": "custom-rules",
-                        "ruleId": rule["id"],
-                        "category": rule["category"],
-                        "title": rule["name"],
-                        "description": rule["description"],
-                        "severity": rule["severity"],
-                        "confidence": rule["confidence"],
-                        "file": file_path,
-                        "line": line,
-                        "endLine": end_line,
-                        "evidence": str(expression)[:4000],
-                        "raw": {
-                            "contract": contract.name,
-                            "function": function.name,
-                            "match": rule["match"]
-                        }
-                    })
+                    for rule in normalized_rules:
+                        if not matches(expression, rule):
+                            continue
+                        file_path, line, end_line = source_location(node, project_root)
+                        key = (rule["id"], contract.name, function.name, file_path, line)
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        findings.append({
+                            "engine": "custom-rules",
+                            "ruleId": rule["id"],
+                            "category": rule["category"],
+                            "title": rule["name"],
+                            "description": rule["description"],
+                            "severity": rule["severity"],
+                            "confidence": rule["confidence"],
+                            "file": file_path,
+                            "line": line,
+                            "endLine": end_line,
+                            "evidence": str(expression)[:4000],
+                            "raw": {
+                                "contract": contract.name,
+                                "function": function.name,
+                                "match": rule["match"]
+                            }
+                        })
     return findings
 
 
