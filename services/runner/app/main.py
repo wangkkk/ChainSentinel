@@ -18,7 +18,7 @@ from app.custom_rule_schema import validate_rule
 app = FastAPI(title="ChainSentinel Isolated Runner", version="0.1.0")
 SUPPORTED_SOLC_VERSIONS = {
     version.strip() for version in os.getenv(
-        "SUPPORTED_SOLC_VERSIONS", "0.4.26,0.5.17,0.6.12,0.7.6,0.8.0,0.8.30"
+        "SUPPORTED_SOLC_VERSIONS", "0.4.26,0.5.17,0.6.12,0.7.6,0.8.0,0.8.17,0.8.20,0.8.24,0.8.26,0.8.28,0.8.29,0.8.30"
     ).split(",") if version.strip()
 }
 TIMEOUT_SECONDS = int(os.getenv("SLITHER_TIMEOUT_SECONDS", "120"))
