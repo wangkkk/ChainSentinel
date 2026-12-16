@@ -73,6 +73,7 @@ def normalize(item: dict, root: Path) -> dict:
     impact = str(item.get("impact", "info")).lower()
     confidence = str(item.get("confidence", "medium")).lower()
     return {
+        "engine": "wake",
         "ruleId": rule_id,
         "title": rule_id.replace("-", " ").replace("_", " ").title(),
         "description": message,
