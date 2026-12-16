@@ -1,3 +1,6 @@
+import sys
+sys.path.insert(0, "/app")
+
 from app.main import RunRequest, run
 
 source = """// SPDX-License-Identifier: MIT
