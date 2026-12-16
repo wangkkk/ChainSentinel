@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from app.main import app, parse_findings, choose_entrypoint, SourceFile
+from app.main import app, parse_findings, choose_entrypoint, SourceFile, RunRequest, run
 
 
 def test_parse_swc_findings_to_shared_shape():
@@ -58,3 +58,24 @@ def test_file_size_limit_allows_mythril_signature_database():
     from app.main import file_size_limit
 
     assert file_size_limit() == (256 * 1024 * 1024, 256 * 1024 * 1024)
+
+
+def test_solc_failure_is_not_reported_as_clean_scan(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import app.main as runner
+
+    monkeypatch.setattr(runner.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
+        stdout=json.dumps({"success": False, "error": "Solc could not read the source", "issues": []}),
+        stderr="", returncode=0
+    ))
+    request = RunRequest(
+        chain="ethereum",
+        address="0x1111111111111111111111111111111111111111",
+        compiler_version="0.8.30",
+        contract_name="Example",
+        files=[SourceFile(path="src/Example.sol", content="pragma solidity 0.8.30; contract Example {}")]
+    )
+    result = run(request)
+    assert result["status"] == "failed"
+    assert "could not read" in result["error"]

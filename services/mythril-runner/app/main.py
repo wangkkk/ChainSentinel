@@ -166,7 +166,9 @@ def run(request: RunRequest):
         return {"engine": "mythril", "version": ENGINE_VERSION, "status": "skipped",
                 "duration_ms": 0, "findings": [], "error": f"Unsupported Solidity compiler: {request.compiler_version}"}
 
-    with tempfile.TemporaryDirectory(prefix="chainsentinel-mythril-") as temporary:
+    workspace = Path.home() / "work"
+    workspace.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="chainsentinel-mythril-", dir=workspace) as temporary:
         root = Path(temporary).resolve()
         for source in request.files:
             target = (root / source.path).resolve()
@@ -218,6 +220,11 @@ def run(request: RunRequest):
                 error = (completed.stderr or output or "Mythril returned invalid JSON.")[-4000:]
                 return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                         "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": error}
+        if payload.get("success") is False:
+            error = str(payload.get("error") or "Mythril reported an unsuccessful analysis.")
+            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": error[:4000]}
         try:
             findings = parse_findings(payload, entrypoint.path)
         except ValueError as error:

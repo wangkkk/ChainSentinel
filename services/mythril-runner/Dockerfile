@@ -15,7 +15,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN mkdir -p /home/mythril/.solc-select \
+RUN mkdir -p /home/mythril/.solc-select /home/mythril/work \
     && chown -R mythril:mythril /home/mythril \
     && solc-select install 0.8.30 \
     && solc-select use 0.8.30 \
