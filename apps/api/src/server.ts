@@ -1170,6 +1170,12 @@ app.post("/api/v1/fuzz-tasks",async (request,reply)=>{
     "SELECT COUNT(*)::int AS count FROM fuzz_tasks WHERE status IN ('queued','running') AND (($1::uuid IS NULL AND requested_by IS NULL) OR requested_by=$1)",
     [requestedBy]
   );
+  const daily=await db.query(
+    "SELECT COUNT(*)::int AS count FROM fuzz_tasks WHERE created_at>NOW()-INTERVAL '24 hours' AND (($1::uuid IS NULL AND requested_by IS NULL) OR requested_by=$1)",
+    [requestedBy]
+  );
+  const dailyLimit=actor?.id==="service-token" || actor?.id==="development" ? 20 : 10;
+  if (daily.rows[0].count>=dailyLimit) return reply.code(429).send({error:"fuzz_daily_limit_reached",message:"Daily fuzz task quota reached."});
   if (active.rows[0].count>=3) return reply.code(429).send({error:"fuzz_task_limit_reached",message:"At most three fuzz tasks may be active per account."});
   const taskId=randomUUID();
   const payload={
