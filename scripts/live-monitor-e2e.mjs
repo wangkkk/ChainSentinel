@@ -27,4 +27,8 @@ const deployment = detail.deployments.find(item => item.discovered_by === "live-
 if (String(deployment.block_number) !== "102") {
   throw new Error(`Expected live deployment at block 102, received ${deployment.block_number}`);
 }
+if (detail.proxyRelations.length !== 1 ||
+    detail.proxyRelations[0].implementation_address !== "0x4444444444444444444444444444444444444444") {
+  throw new Error("Live monitor did not record the minimal-proxy implementation");
+}
 console.log("Continuous contract monitoring end-to-end test passed.");

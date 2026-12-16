@@ -24,7 +24,7 @@
 | 历史区块回溯 | CI 已验证 | 使用模拟 RPC 完成有限区块范围任务；真实主网验证目前只覆盖 RPC 只读连通性 |
 | 实时区块监控 | 已实现，E2E 修复中 | 独立进程、确认数、安全游标、区块哈希检查和重组回退；首次模拟链 E2E 暴露 Compose 环境变量传递问题，正在修复 |
 | Sourcify / Etherscan 源码采集 | 已实现，待 CI 验证 | 按链 ID 和地址查询 Sourcify API v2，未命中时可回退 Etherscan API V2；限制文件数、路径和源码包大小 |
-| 代理 / 实现合约跟踪 | 尚未实现 | 尚未识别 EIP-1967、Beacon、Minimal Proxy |
+| 代理 / 实现合约跟踪 | 已实现，待 CI 验证 | Source Worker 只读检测 EIP-1967 implementation slot、Beacon implementation() 和 EIP-1167 Minimal Proxy；关系写入独立表 |
 | 合约档案与统计 API | CI 已验证 | 合约分页筛选、详情档案、部署/扫描/漏洞记录和汇总统计已纳入发现端到端测试 |
 | Excel 导出 | CI 已验证 | 多工作表 XLSX 同步导出；工作簿单元测试和端到端下载检查通过 |
 | Next.js 管理后台 | 尚未实现 | 尚未开始 |

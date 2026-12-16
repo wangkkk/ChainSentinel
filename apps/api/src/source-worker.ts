@@ -1,6 +1,8 @@
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { config } from "./config.js";
+import { config, getChainRpcUrl } from "./config.js";
+import { RpcClient } from "./chain-discovery.js";
+import { detectProxy } from "./proxy-detection.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { scanQueue } from "./queue.js";
@@ -59,8 +61,58 @@ async function finishJob(jobId: number, contractId: number, status: "completed" 
   }
 }
 
+const chainById: Record<number, "ethereum" | "bsc" | "base"> = { 1: "ethereum", 56: "bsc", 8453: "base" };
+
+async function detectAndStoreProxy(job: { contract_id: number; chain_id: number; address: string }) {
+  const chain = chainById[Number(job.chain_id)];
+  const rpcUrl = chain ? getChainRpcUrl(chain) : undefined;
+  if (!rpcUrl) return;
+  const info = await detectProxy(new RpcClient(rpcUrl), String(job.address).trim());
+  if (!info) return;
+
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const implementation = await client.query(
+      `INSERT INTO contracts(chain_id,address,is_verified)
+       VALUES($1,$2,FALSE)
+       ON CONFLICT(chain_id,address) DO UPDATE SET address=EXCLUDED.address
+       RETURNING id`,
+      [Number(job.chain_id), info.implementationAddress]
+    );
+    await client.query(
+      `INSERT INTO contract_proxy_relations(
+         chain_id,proxy_contract_id,implementation_contract_id,proxy_address,
+         implementation_address,proxy_type,beacon_address
+       ) VALUES($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT(chain_id,proxy_address,implementation_address) DO UPDATE SET
+         proxy_type=EXCLUDED.proxy_type,beacon_address=EXCLUDED.beacon_address,detected_at=NOW()`,
+      [Number(job.chain_id), Number(job.contract_id), implementation.rows[0].id,
+        String(job.address).trim().toLowerCase(), info.implementationAddress,
+        info.type, info.beaconAddress]
+    );
+    await client.query(
+      `INSERT INTO source_fetch_jobs(contract_id,chain_id,address,status)
+       VALUES($1,$2,$3,'queued') ON CONFLICT(contract_id) DO NOTHING`,
+      [implementation.rows[0].id, Number(job.chain_id), info.implementationAddress]
+    );
+    await client.query("COMMIT");
+    console.info("Proxy implementation discovered", job.address, info.type, info.implementationAddress);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function processJob(job: { id: number; contract_id: number; chain_id: number; address: string; attempts: number }) {
   const contractId = Number(job.contract_id);
+  try {
+    await detectAndStoreProxy(job);
+  } catch (error) {
+    console.warn("Proxy detection failed", job.address, error instanceof Error ? error.message : String(error));
+  }
   if (!config.ETHERSCAN_API_KEY) {
     await db.query(
       "UPDATE contracts SET source_status='not_configured',source_checked_at=NOW(),source_error=NULL WHERE id=$1",

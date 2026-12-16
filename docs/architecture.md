@@ -10,7 +10,7 @@
 | 扫描 Worker | 领取源码扫描任务、调用扫描服务、保存结果 | 已实现 |
 | 历史发现 Worker | 按指定区块范围识别顶层及 trace 内部部署 | 已实现；模拟 RPC 端到端测试通过 |
 | 实时监控进程 | 持续追踪最新区块、确认数和链重组 | 已实现；模拟链端到端测试正在补齐 |
-| 源码采集 Worker | 领取数据库 outbox 任务，按限速策略获取已验证源码 | 已实现；Etherscan 批量采集，Sourcify 仅按需查询 |
+| 源码采集 Worker | 领取数据库 outbox 任务，识别代理关系并按限速策略获取已验证源码 | 已实现；只读识别 EIP-1967、Beacon、Minimal Proxy，并跟踪实现合约 |
 | Python 扫描服务 | 协调静态分析引擎并返回统一结果 | 已接入 Slither 和 Wake |
 | Slither Runner | 隔离运行 Slither | 已实现并通过真实容器测试 |
 | Wake Runner | 隔离运行 Wake | 已实现并通过真实容器检测及扫描入库测试 |
@@ -21,7 +21,7 @@
 
 1. 历史发现 Worker 按用户指定的区块范围回溯；实时监控进程持续追踪配置的链。
 2. 两类发现流程都在同一数据库事务中写入合约档案、部署记录和源码采集 outbox，避免部署记录保存成功但源码任务丢失。
-3. 源码采集 Worker 使用 PostgreSQL `FOR UPDATE SKIP LOCKED` 领取 outbox 任务。自动批量查询只调用配置的 Etherscan API V2，并按请求间隔限速；没有 API Key 时将状态标记为 `not_configured`。Sourcify API v2 只用于单合约按需查询，不用于批量遍历。
+3. 源码采集 Worker 使用 PostgreSQL `FOR UPDATE SKIP LOCKED` 领取 outbox 任务，先通过只读 RPC 检测 EIP-1967、Beacon 和 Minimal Proxy，将实现合约关系写入数据库，并为实现合约创建源码采集任务。自动批量查询只调用配置的 Etherscan API V2，并按请求间隔限速；没有 API Key 时将状态标记为 `not_configured`。Sourcify API v2 只用于单合约按需查询，不用于批量遍历。
 4. 成功获取并校验源码后，Worker 保存源码版本和来源信息，创建扫描任务并提交到扫描队列。
 5. 扫描 Worker 调用 Python 扫描服务；扫描服务分别调用 Slither 和 Wake 独立 Runner。
 6. Worker 将引擎执行结果、漏洞、证据和任务状态写入 PostgreSQL。

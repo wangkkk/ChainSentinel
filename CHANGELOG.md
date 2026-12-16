@@ -16,6 +16,10 @@
 - 新合约发现后写入数据库源码采集 outbox，由独立 Worker 按配置限速调用 Etherscan API V2；未配置 API Key 时明确标记为 `not_configured`。
 - 新增按链 ID 和地址获取已验证源码并创建扫描任务的 API。
 
+### 新增
+
+- Source Worker 通过只读 JSON-RPC 检测 EIP-1967 implementation slot、Beacon implementation() 和 EIP-1167 Minimal Proxy，记录代理与实现合约关系，并将实现合约加入源码采集流程。
+
 ### 验证
 
 - API、BullMQ Worker、Scanner、Slither/Wake Runner、PostgreSQL 的完整扫描链路通过 CI 端到端测试。

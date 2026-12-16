@@ -140,7 +140,7 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
   );
   if (!contract.rowCount) return reply.code(404).send({ error: "Contract not found" });
   const contractId = contract.rows[0].id;
-  const [deployments, scans, findings] = await Promise.all([
+  const [deployments, scans, findings, proxyRelations] = await Promise.all([
     db.query(
       `SELECT transaction_hash,block_number,transaction_index,creator_address,creation_method,
               runtime_code_hash,discovered_by,created_at
@@ -159,9 +159,19 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
          WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,id`,
       [contractId]
+    ),
+    db.query(
+      `SELECT proxy_type,TRIM(proxy_address) AS proxy_address,
+              TRIM(implementation_address) AS implementation_address,
+              TRIM(beacon_address) AS beacon_address,detected_at,
+              CASE WHEN proxy_contract_id=$1 THEN 'proxy' ELSE 'implementation' END AS relation_role
+       FROM contract_proxy_relations
+       WHERE proxy_contract_id=$1 OR implementation_contract_id=$1
+       ORDER BY detected_at DESC`,
+      [contractId]
     )
   ]);
-  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows } };
+  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows } };
 });
 
 app.get("/api/v1/stats", async () => {

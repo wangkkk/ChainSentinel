@@ -132,7 +132,7 @@
 
 `GET /api/v1/contracts/{chainId}/{address}`
 
-返回指定链上合约的基本信息、源码采集状态、部署记录、最近扫描任务和标准化漏洞列表。源码采集状态包括 pending、fetching、verified、not_found、not_configured 和 failed。
+返回指定链上合约的基本信息、源码采集状态、部署记录、代理/实现合约关系、最近扫描任务和标准化漏洞列表。源码采集状态包括 pending、fetching、verified、not_found、not_configured 和 failed。
 
 ## 统计概览
 

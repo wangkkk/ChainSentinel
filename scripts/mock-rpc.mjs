@@ -5,6 +5,9 @@ const liveContract = "0x3333333333333333333333333333333333333333";
 const creator = "0x2222222222222222222222222222222222222222";
 const historicalTx = "0x" + "a".repeat(64);
 const liveTx = "0x" + "b".repeat(64);
+const implementation = "0x4444444444444444444444444444444444444444";
+const zeroWord = "0x" + "0".repeat(64);
+const minimalProxy = "0x363d3d373d3d3d363d73" + implementation.slice(2) + "5af43d82803e903d91602b57fd5bf3";
 let head = 100;
 let headReads = 0;
 
@@ -51,8 +54,12 @@ const server = createServer(async (request, response) => {
     case "trace_block":
       result = [];
       break;
+    case "eth_getStorageAt":
+      result = zeroWord;
+      break;
     case "eth_getCode":
-      result = "0x60006000";
+      result = [historicalContract, liveContract].includes(String(payload.params[0]).toLowerCase())
+        ? minimalProxy : "0x60006000";
       break;
     default:
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({

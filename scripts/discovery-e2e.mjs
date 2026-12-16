@@ -41,6 +41,10 @@ const detail = await waitFor(async () => {
 }, "source worker to record missing Etherscan configuration");
 if (detail.data.deployments.length !== 1) throw new Error(`Expected one deployment, received ${detail.data.deployments.length}`);
 if (detail.data.deployments[0].creation_method !== "create") throw new Error("Unexpected creation method");
+if (detail.data.proxyRelations.length !== 1) throw new Error("Expected one detected minimal-proxy relation");
+if (detail.data.proxyRelations[0].implementation_address !== "0x4444444444444444444444444444444444444444") {
+  throw new Error("Minimal-proxy implementation address was not recorded");
+}
 
 const listResponse = await fetch(`${api}/api/v1/contracts?page=1&pageSize=100&chainId=1`);
 if (!listResponse.ok) throw new Error(`Contract list returned HTTP ${listResponse.status}`);
