@@ -69,7 +69,7 @@ testCase("rejects line breaks in email headers before making a provider request"
   await assert.rejects(
     () => sendEmailNotification({
       apiKey: "test-secret", from: "alerts@example.test", to: "security@example.test",
-      subject: "Notice\\r\\nBcc: attacker@example.test", text: "Body"
+      subject: "Notice\r\nBcc: attacker@example.test", text: "Body"
     }, fetcher),
     /must not contain line breaks/
   );
