@@ -1,8 +1,12 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 
-const scrypt = promisify(scryptCallback);
+function scrypt(password: string, salt: Buffer, length: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(password, salt, length, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 },
+      (error, derivedKey) => error ? reject(error) : resolve(derivedKey));
+  });
+}
 const SESSION_COOKIE = "cs_session";
 
 export type UserRole = "admin" | "analyst" | "viewer";
@@ -35,7 +39,7 @@ export function createSessionToken(): string {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = await scrypt(password, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }) as Buffer;
+  const derived = await scrypt(password, salt, 64);
   return `scrypt$16384$8$1$${salt.toString("base64url")}$${derived.toString("base64url")}`;
 }
 
@@ -46,7 +50,7 @@ export async function verifyPassword(password: string, encoded: string): Promise
     const salt = Buffer.from(parts[4], "base64url");
     const expected = Buffer.from(parts[5], "base64url");
     if (salt.length !== 16 || expected.length !== 64) return false;
-    const actual = await scrypt(password, salt, expected.length, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }) as Buffer;
+    const actual = await scrypt(password, salt, expected.length);
     return timingSafeEqual(actual, expected);
   } catch {
     return false;
