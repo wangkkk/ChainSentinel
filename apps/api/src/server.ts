@@ -62,7 +62,7 @@ app.post("/api/v1/auth/login", async (request, reply) => {
     return reply.header("cache-control","no-store")
       .code(401).send({ error: "invalid_credentials", message: "Email or password is incorrect." });
   }
-  await db.query("DELETE FROM auth_login_attempts WHERE email_hash=$1 OR ip_hash=$2",[emailHash,ipHash]);
+  await db.query("DELETE FROM auth_login_attempts WHERE email_hash=$1",[emailHash]);
 
   const token = createSessionToken();
   const sessionId = randomUUID();
