@@ -46,7 +46,7 @@ Use the actual repository and `docs/feature-status.md` as the source of truth. E
 1. **Authentication hardening**
    - Persistent login brute-force protection with account and source-IP limits (implemented; confirm current CI).
    - TOTP MFA enrollment, verification, recovery/disable safeguards, and session handling.
-   - Email verification using a configurable outbound email provider.
+   - Email verification using a configurable outbound email provider (Resend integration and single-use expiring tokens implemented; confirm current CI).
    - Secure token storage, expiry, single-use semantics, rate limits, and audit events.
 2. **Email and Telegram notifications**
    - Configurable provider credentials via environment variables (Resend and Telegram adapters implemented; confirm current CI).
