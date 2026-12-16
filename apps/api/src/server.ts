@@ -6,8 +6,10 @@ import { buildXlsx } from "./xlsx-export.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue } from "./queue.js";
+import { registerApiAuthentication } from "./auth.js";
 
 const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024 });
+registerApiAuthentication(app, config.API_ACCESS_TOKEN);
 
 app.get("/health", async (_request, reply) => {
   const redisStatus = redis.status;
