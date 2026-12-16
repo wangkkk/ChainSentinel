@@ -14,7 +14,7 @@ class SourceFile(BaseModel):
     @field_validator("path")
     @classmethod
     def validate_path(cls, value: str) -> str:
-        normalized = value.replace("\\\\", "/")
+        normalized = value.replace("\\", "/")
         parts = normalized.split("/")
         if normalized.startswith("/") or any(part in (".", "..") for part in parts):
             raise ValueError("source paths must be relative and cannot traverse directories")
