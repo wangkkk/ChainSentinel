@@ -199,6 +199,8 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 ## Excel 导出
 
+`POST /api/v1/exports/jobs`：创建异步导出任务，请求体可传 `{ "chainId": 1 }` 限定链。返回 `202` 和 `exportId`。通过 `GET /api/v1/exports/jobs/{exportId}` 轮询状态；任务完成后响应包含 `downloadUrl`，使用 `GET /api/v1/exports/jobs/{exportId}/download` 下载。仅创建者和管理员可查看/下载；文件默认保留 24 小时，之后返回 410 并由 Worker 清理。单工作表默认最多 100,000 条数据行，可通过 `EXPORT_MAX_ROWS_PER_SHEET` 调整（10,000–500,000）。导出文件存放在 API 与 Export Worker 共享的 `EXPORTS_DIR` 卷中。
+
 `GET /api/v1/exports/contracts.xlsx`
 
 导出多工作表 Excel 文件，包含概览、合约档案、部署记录、漏洞记录和扫描历史。可通过 `chainId` 限定链，例如：
