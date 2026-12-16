@@ -102,7 +102,7 @@ export function registerApiAuthentication(app: FastifyInstance, expectedToken: s
     const user = request.authUser;
     if (!user) return;
     const method = request.method.toUpperCase();
-    if (pathname.startsWith("/api/v1/users") && user.role !== "admin") {
+    if ((pathname.startsWith("/api/v1/users") || pathname.startsWith("/api/v1/audit-logs")) && user.role !== "admin") {
       return reply.code(403).send({ error: "forbidden", message: "Administrator role is required." });
     }
     if (!["GET", "HEAD", "OPTIONS"].includes(method) && user.role === "viewer") {
