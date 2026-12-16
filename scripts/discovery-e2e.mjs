@@ -1,4 +1,5 @@
 const api = process.env.API_URL ?? "http://127.0.0.1:3000";
+const authHeaders = process.env.API_ACCESS_TOKEN ? { authorization: `Bearer ${process.env.API_ACCESS_TOKEN}` } : {};
 const contract = "0x1111111111111111111111111111111111111111";
 
 async function waitFor(check, description, timeoutMs = 60_000) {
@@ -16,7 +17,7 @@ async function waitFor(check, description, timeoutMs = 60_000) {
 
 const response = await fetch(`${api}/api/v1/discovery/jobs`, {
   method: "POST",
-  headers: { "content-type": "application/json" },
+  headers: { ...authHeaders, "content-type": "application/json" },
   body: JSON.stringify({ chain: "ethereum", startBlock: 100, endBlock: 100, chunkSize: 10 })
 });
 if (response.status !== 202) throw new Error(`Discovery job creation failed: HTTP ${response.status} ${await response.text()}`);
@@ -74,7 +75,7 @@ if (exportBytes.length < 100 || exportBytes.readUInt32LE(0) !== 0x04034b50) thro
 
 
 const managedJobResponse = await fetch(`${api}/api/v1/discovery/jobs`, {
-  method: "POST", headers: { "content-type": "application/json" },
+  method: "POST", headers: { ...authHeaders, "content-type": "application/json" },
   body: JSON.stringify({ chain: "ethereum", startBlock: 100, endBlock: 100000, chunkSize: 1 })
 });
 if (managedJobResponse.status !== 202) throw new Error(`Managed discovery job creation failed: HTTP ${managedJobResponse.status}`);
