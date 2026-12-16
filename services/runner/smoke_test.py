@@ -1,5 +1,9 @@
 """在真实 Runner 容器中执行 Slither 的集成冒烟测试。"""
 
+import sys
+
+sys.path.insert(0, "/app")
+
 from app.main import RunRequest, run_slither
 
 ADDRESS = "0x0000000000000000000000000000000000000001"
