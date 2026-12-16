@@ -5,7 +5,7 @@
 - 新增 BullMQ 异步 XLSX 导出任务、状态查询、按用户授权下载、24 小时过期和定期文件清理。
 - 增加 PostgreSQL 持久化登录防爆破，按邮箱和来源 IP 限制失败次数。
 - 增加 TOTP MFA、加密密钥保护、一次性恢复码和可配置邮箱验证。
-- 增加管理员手动触发的 Resend 邮件与 Telegram 通知，CI 使用 Mock，不会发送真实消息。
+- 增加管理员手动触发的 Resend 邮件与 Telegram 外部通知；可选内部新漏洞告警默认关闭，只发送到部署者配置的运维渠道，不提供通知投递状态跟踪。
 - 增加 Foundry 单元测试和 Echidna 属性模糊测试的隔离 Runner、异步任务和资源限制。
 - 增加多 RPC 节点轮询、故障退避、链 ID 校验、节点级请求限速和方法能力缓存。
 - 增加 Oracle Cloud 部署指南、Caddy TLS 配置、健康检查以及 PostgreSQL/Redis/导出文件备份恢复脚本。
