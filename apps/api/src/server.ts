@@ -83,6 +83,103 @@ app.get("/api/v1/discovery/jobs/:jobId", async (request, reply) => {
   return { data: result.rows[0] };
 });
 
+const contractListQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  chainId: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().min(1).max(42).optional(),
+  verified: z.enum(["true", "false"]).transform((value) => value === "true").optional()
+}).strict();
+
+app.get("/api/v1/contracts", async (request, reply) => {
+  const parsed = contractListQuery.safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid query", details: parsed.error.flatten() });
+  const { page, pageSize, chainId, search, verified } = parsed.data;
+  const parameters = [chainId ?? null, search ?? null, verified ?? null];
+  const count = await db.query(
+    `SELECT COUNT(*)::int AS total FROM contracts c
+     WHERE ($1::bigint IS NULL OR c.chain_id=$1)
+       AND ($2::text IS NULL OR c.address ILIKE '%' || $2 || '%')
+       AND ($3::boolean IS NULL OR c.is_verified=$3)`,
+    parameters
+  );
+  const result = await db.query(
+    `SELECT c.id,c.chain_id,TRIM(c.address) AS address,c.first_seen_at,c.is_verified,
+       COUNT(DISTINCT cd.id)::int AS deployment_count,
+       MAX(cd.block_number) AS latest_deployment_block,
+       COUNT(DISTINCT st.id)::int AS scan_count,
+       COUNT(DISTINCT v.id)::int AS finding_count
+     FROM contracts c
+     LEFT JOIN contract_deployments cd ON cd.contract_id=c.id
+     LEFT JOIN scan_tasks st ON st.contract_id=c.id
+     LEFT JOIN vulnerabilities v ON v.contract_id=c.id
+     WHERE ($1::bigint IS NULL OR c.chain_id=$1)
+       AND ($2::text IS NULL OR c.address ILIKE '%' || $2 || '%')
+       AND ($3::boolean IS NULL OR c.is_verified=$3)
+     GROUP BY c.id
+     ORDER BY c.first_seen_at DESC,c.id DESC
+     LIMIT $4 OFFSET $5`,
+    [...parameters, pageSize, (page - 1) * pageSize]
+  );
+  return { data: result.rows, pagination: { page, pageSize, total: count.rows[0].total } };
+});
+
+app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
+  const parsed = z.object({
+    chainId: z.coerce.number().int().positive(),
+    address: z.string().regex(/^0x[a-fA-F0-9]{40}$/)
+  }).safeParse(request.params);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid contract identifier" });
+  const { chainId, address } = parsed.data;
+  const contract = await db.query(
+    `SELECT id,chain_id,TRIM(address) AS address,first_seen_at,is_verified
+     FROM contracts WHERE chain_id=$1 AND address=$2`,
+    [chainId, address.toLowerCase()]
+  );
+  if (!contract.rowCount) return reply.code(404).send({ error: "Contract not found" });
+  const contractId = contract.rows[0].id;
+  const [deployments, scans, findings] = await Promise.all([
+    db.query(
+      `SELECT transaction_hash,block_number,transaction_index,creator_address,creation_method,
+              runtime_code_hash,discovered_by,created_at
+       FROM contract_deployments WHERE contract_id=$1 ORDER BY block_number DESC,transaction_index DESC`,
+      [contractId]
+    ),
+    db.query(
+      `SELECT id,status,reason,created_at,started_at,finished_at,error
+       FROM scan_tasks WHERE contract_id=$1 ORDER BY created_at DESC LIMIT 100`,
+      [contractId]
+    ),
+    db.query(
+      `SELECT id,fingerprint,category,title,description,severity,confidence,status,source_path,
+              source_line,first_detected_at,last_detected_at
+       FROM vulnerabilities WHERE contract_id=$1
+       ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+         WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,id`,
+      [contractId]
+    )
+  ]);
+  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows } };
+});
+
+app.get("/api/v1/stats", async () => {
+  const [totals, severities, chains, taskStatuses] = await Promise.all([
+    db.query(`SELECT
+      (SELECT COUNT(*)::int FROM contracts) AS contracts,
+      (SELECT COUNT(*)::int FROM contract_deployments) AS deployments,
+      (SELECT COUNT(*)::int FROM scan_tasks) AS scans,
+      (SELECT COUNT(*)::int FROM vulnerabilities) AS findings`),
+    db.query("SELECT severity,COUNT(*)::int AS count FROM vulnerabilities GROUP BY severity ORDER BY severity"),
+    db.query(`SELECT c.chain_id,COUNT(DISTINCT c.id)::int AS contracts,
+      COUNT(DISTINCT cd.id)::int AS deployments
+      FROM chains c LEFT JOIN contracts ct ON ct.chain_id=c.chain_id
+      LEFT JOIN contract_deployments cd ON cd.contract_id=ct.id
+      GROUP BY c.chain_id ORDER BY c.chain_id`),
+    db.query("SELECT status,COUNT(*)::int AS count FROM scan_tasks GROUP BY status ORDER BY status")
+  ]);
+  return { data: { totals: totals.rows[0], severities: severities.rows, chains: chains.rows, scanStatuses: taskStatuses.rows } };
+});
+
 const sourceFile = z.object({
   path: z.string().min(1).max(240),
   content: z.string().max(512_000)
