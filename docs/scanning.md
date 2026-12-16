@@ -1,66 +1,80 @@
-# 功能进度
+# 扫描流程与分析引擎
 
-最后更新：2026-12-16
+本文说明 ChainSentinel 从接收源码到保存漏洞结果的完整扫描链路。功能实现状态和验证范围以[功能进度](feature-status.md)为准。
 
-本文件是项目实现状态的唯一记录。只有代码实现并通过对应测试后，才能标记为已验证；模块级测试不代表完整业务流程已接通。
+## 扫描链路
 
-| 功能 | 状态 | 说明 |
+1. API 接收 Solidity 源码包，校验链、合约地址、文件数量、相对路径和总大小。
+2. API 保存合约档案、源码版本和扫描任务，再将任务 ID 写入 BullMQ。
+3. Scan Worker 领取任务，从数据库读取源码包及当前启用的自定义规则。
+4. Worker 调用 Python Scanner 服务。Scanner 根据分析配置选择引擎，并将源码交给对应的隔离 Runner。
+5. Runner 在受限容器内编译和分析源码，返回统一格式的引擎结果。
+6. Worker 将各引擎结果交给归一化模块，生成漏洞指纹，并在 PostgreSQL 事务中保存漏洞、引擎证据和任务状态。
+
+队列任务进入 `queued` 只表示已接收；只有 Worker 完成处理并保存结果后，任务才会进入终态。缺少源码或执行环境不满足要求时会标记为 `blocked`，基础设施或分析过程发生错误时会标记为 `failed`。
+
+## 分析配置
+
+| 配置 | 引擎 | 用途 |
 |---|---|---|
-| 私有仓库与 develop 工作流 | 已完成 | 所有新开发先进入 develop |
-| Monorepo 基础结构 | 已完成 | pnpm workspace 和共享类型包 |
-| Fastify API | 初步实现 | 健康检查、链目录、源码提交、任务状态和漏洞查询 |
-| PostgreSQL / Redis / BullMQ | 初步实现 | 数据库、队列和 Worker 基础链路已建立 |
-| 源码包接收 | 初步实现 | 限制文件数量、路径和大小；手动提交源码不等于浏览器已验证源码 |
-| 隔离 Slither Runner | CI 已验证 | 真实 Runner 容器可检测重入样例；多文件入口测试通过 |
-| 漏洞归一化与证据持久化 | CI 已验证 | PostgreSQL 集成测试覆盖跨引擎去重、证据和事务回滚 |
-| 主网 RPC 连通性 | CI 已验证 | Ethereum、BNB Chain、Base 只读查询 chain ID 和区块高度 |
-| API 到数据库扫描闭环 | CI 已验证 | API、BullMQ、Worker、Scanner、Runner、PostgreSQL 端到端测试通过 |
-| 单区块合约发现核心 | CI 已验证 | 顶层 CREATE、trace_block、debug callTracer 回退、代码存在性检查；单元测试通过 |
-| 历史发现任务 API / Worker | CI 已验证 | 本地模拟 RPC 端到端测试覆盖任务创建、链 ID 校验、部署发现、持久化和任务完成 |
-| Wake 第二静态分析引擎 | CI 已验证 | 独立容器、JSON 输出解析、统一 Finding；真实 tx-origin 检测及扫描入库端到端测试通过 |
-| Mythril | 已实现，待 CI 验证 | 独立 Python 3.10 / Mythril 0.24.8 Runner；deep profile 可选启用；仅支持 solc 0.8.30，资源开销较大 |
-| 自定义漏洞规则 | 已实现，待 CI 验证 | 声明式 AST 规则、CRUD、试跑历史、扫描 Worker 自动加载；支持成员访问和函数调用匹配 |
-| 漏洞基准测试库 | 已实现，待 CI 验证 | 固定 Slither 0.11.6 / Solidity 0.8.30 基准集，含 9 个漏洞类别样例和 safe baseline；CI 真实 Runner 容器逐条验证 detector 与严重程度 |
-| 历史区块回溯 | CI 已验证 | 使用模拟 RPC 完成有限区块范围任务；真实主网验证目前只覆盖 RPC 只读连通性 |
-| 实时区块监控 | CI 已验证 | 模拟 RPC 端到端测试覆盖持续追块、部署发现、源码 outbox 和代理关系 |
-| Sourcify / Etherscan 源码采集 | CI 已验证 | 单合约按需查询 Sourcify；新发现合约通过 outbox 和独立 Worker 限速查询 Etherscan，保存源码后自动创建扫描任务 |
-| 代理 / 实现合约跟踪 | CI 已验证 | 模拟 RPC 端到端测试覆盖 EIP-1167 Minimal Proxy 检测、实现地址记录和实现合约档案 |
-| 合约档案与统计 API | CI 已验证 | 合约分页筛选、详情档案、部署/扫描/漏洞记录和汇总统计已纳入发现端到端测试 |
-| Excel 导出 | CI 已验证 | 多工作表 XLSX 同步导出；工作簿单元测试和端到端下载检查通过 |
-| Next.js 管理后台 | 尚未实现 | 尚未开始 |
-| API 身份认证与限流 | 尚未实现 | 完成前不得直接向公网开放 |
-| Email / Telegram 披露通知 | 尚未实现 | 必须人工审批，默认关闭 |
+| `standard` | Slither、Wake、自定义规则 | 默认快速静态分析 |
+| `deep` | standard 全部引擎 + Mythril | 在标准分析基础上追加符号执行，耗时和资源开销更高 |
 
-## 里程碑
+Mythril Runner 是可选服务。未启用 Mythril 却提交 `deep` 任务时，任务会明确报告阻塞，不会把未执行的深度分析伪装成成功。已经完成的其他引擎结果仍会保存。
 
-### M0：仓库基础
-- [x] Monorepo、API、共享类型和基础设施
-- [x] 数据库迁移执行器
-- [x] 中文架构、开发、配置、API、数据库、扫描和安全文档
+## 分析引擎
 
-### M1：可工作的扫描闭环
-- [x] 源码包接收、队列、Worker 和扫描服务
-- [x] 隔离 Slither Runner 与真实容器检测
-- [x] API / Worker / Scanner / Runner / PostgreSQL 端到端测试
+### Slither
 
-### M2：链上自动发现
-- [x] 单区块发现核心和 trace 能力降级标记
-- [x] 历史区块任务 API、Worker 和任务级断点续扫
-- [x] 实时区块监控、链重组回退与模拟链 E2E
-- [x] Sourcify 按需查询、Etherscan 自动采集 outbox 和 Source Worker
-- [x] EIP-1967、Beacon、EIP-1167 代理识别与实现合约跟踪
+Slither 是默认静态分析引擎，使用独立 Runner 容器运行。项目固定使用 Slither 0.11.6，并维护漏洞检测基准样例，覆盖多类常见问题及安全基线。
 
-### M3：分析能力
-- [x] Wake 第二分析引擎（隔离容器真实检测和扫描入库端到端 CI 已通过）
-- [x] Mythril 独立 Runner 和 deep profile（待真实容器检测 CI）
-- [ ] 自定义规则引擎与规则管理
-- [x] Slither 漏洞检测基准集（9 类样例 + safe baseline，待 CI 真实容器验证）
+### Wake
 
-### M4：管理与运营
-- [x] 合约档案、漏洞统计 API
-- [ ] Next.js 管理后台和人工审核界面
-- [x] Excel 导出（多工作表 XLSX 单元测试和端到端下载检查通过）
-- [ ] 人工审批后的 Email / Telegram 通知
-- [ ] 认证、权限和运维配置
+Wake 作为第二套静态分析引擎独立运行，结果转换为统一 Finding 格式后参与归并。它与 Slither 分开部署，避免某个引擎的异常影响另一个引擎的执行边界。
 
-以上状态按实际代码和测试更新。单个模块的测试通过，不等于完整产品功能已经完成。
+### Mythril
+
+Mythril 用于 `deep` 分析配置，通过符号执行补充静态分析。当前使用 Mythril 0.24.8 和独立 Python 3.10 Runner，默认不启动。符号执行资源开销较高，执行时间和容器资源均有限制。
+
+### 自定义 AST 规则
+
+自定义规则使用声明式 JSON，由 Slither AST 执行器处理，不接受任意 Python、Shell 或用户脚本。当前支持：
+
+- `member_access`：匹配 `tx.origin`、`block.timestamp` 等成员访问。
+- `function_call`：匹配 `delegatecall`、`selfdestruct`、`call` 等函数调用。
+
+启用的规则会随 Worker 领取扫描任务时加载，并作为独立的 `custom-rules` 引擎结果保存。规则定义、API 和限制见[自定义漏洞规则](custom-rules.md)。
+
+## Runner 隔离
+
+不可信 Solidity 源码不会在 API、Worker 或 Scanner 主进程中执行。各分析 Runner 使用独立容器，配置只读根文件系统、临时工作目录、CPU/内存/进程限制、移除 Linux capabilities、禁止提权，并且不挂载 Docker Socket。Runner 不对宿主机发布端口，只通过内部网络提供服务。
+
+源码包在进入分析前还会校验文件数量、路径和大小。Runner 只接受干净的相对路径，防止路径穿越写入工作目录之外。
+
+## 编译器支持
+
+当前 Runner 固定预装 Solidity 0.8.30。源码缺少编译器版本或指定版本不匹配时，会按引擎返回跳过或阻塞状态，不会擅自使用其他版本编译。扩展编译器版本需要同步评估镜像体积、依赖、安全边界和测试覆盖。
+
+## 漏洞归一化与证据
+
+不同引擎的 Finding 会映射到统一字段，包括引擎名称和版本、规则 ID、标准类别、标题、描述、严重程度、置信度、源码位置及证据。
+
+系统根据链 ID、合约地址、源码哈希、标准类别、规范化文件路径、行号和签名生成指纹，用于合并不同引擎对同一位置问题的重复报告。引擎专属规则 ID 和原始 Finding 仍作为证据保留，便于追溯来源。
+
+归一化与证据写入在同一 PostgreSQL 事务中完成；事务失败时回滚，避免只保存漏洞主记录而丢失对应证据。
+
+## API
+
+- `POST /api/v1/scans`：提交源码扫描任务，可通过 `analysisProfile` 选择 `standard` 或 `deep`。
+- `GET /api/v1/scans/{taskId}`：查询任务状态和各引擎执行情况。
+- `GET /api/v1/scans/{taskId}/findings`：查询该任务的标准化漏洞及引擎证据。
+- `GET /api/v1/scans`：分页查询扫描任务。
+- `GET /api/v1/findings`：分页查询全局漏洞列表。
+
+请求字段、状态码和筛选参数见[API 文档](api.md)。
+
+## 验证边界
+
+自动化测试覆盖 API、队列、Worker、Scanner、Runner 和 PostgreSQL 的扫描闭环，也包含真实 Runner 容器检测样例。模拟源码和模拟 RPC 的 E2E 测试不能代替真实主网长期运行验证；主网只读 smoke test 目前只验证 RPC 链 ID 和区块高度。
+
+静态分析和符号执行只能提供风险线索，不能证明合约不存在漏洞，也不能替代人工安全审计。对外披露必须经过人工审核。
