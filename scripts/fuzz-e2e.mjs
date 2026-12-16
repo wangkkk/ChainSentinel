@@ -27,8 +27,9 @@ const body = {
 };
 
 const created = await request("/api/v1/fuzz-tasks", { method: "POST", body: JSON.stringify(body) });
-assert.equal(created.status, 202, "Fuzz task should be accepted: " + created.status + " " + await created.text());
-const taskId = (await created.json()).data.taskId;
+const createdPayload = await created.json().catch(() => ({}));
+assert.equal(created.status, 202, "Fuzz task should be accepted: " + created.status + " " + JSON.stringify(createdPayload));
+const taskId = createdPayload.data?.taskId;
 assert.ok(taskId, "Fuzz task response must include taskId");
 
 let task;
