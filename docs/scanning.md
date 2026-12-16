@@ -34,13 +34,13 @@ Runner 是独立容器，不挂载 Docker Socket，使用非特权用户、只�
 
 Slither 输出会转换为统一 Finding 结构，保留规则 ID、描述、严重程度、置信度、源码位置和原始 JSON。编译失败、超时、输出超限、无效 JSON 和 Runner 不可用均会返回明确状态，不会当作零漏洞。无效 JSON 或 JSON success=false 会将整个引擎结果标记为 failed；JSON success=true 时，即使 Slither 因检测到问题返回非零退出码，也按有效分析结果处理。
 
-## 当前限制
+## 链上合约发现
 
-- 目前只有 Slither 一个实际引擎，不具备多引擎交叉验证。
-- 当前只预装一个 Solidity 编译器版本，无法覆盖其他编译版本。
-- 对复杂 Hardhat/Foundry 项目、依赖导入、Remappings 和特殊构建配置仍需增加适配。
-- CI 已在无网络、只读根文件系统、临时文件系统和资源限制下成功启动真实 Runner 镜像，并且 Slither 已从重入样例中检出 reentrancy-eth。首次测试失败的原因不是漏检，而是 Runner 将 Slither 的非零退出码误判为执行失败；现已改为以 JSON success 字段判断分析是否完成，等待修复后的 CI 验证。该测试也不等于生产主机验证或独立安全审计。
-- 当前归一化分类和指纹是初步规则，不等同于语义级漏洞根因分析。
+单区块发现核心位于 `apps/api/src/chain-discovery.ts`。它通过 JSON-RPC 识别顶层创建交易、查询 receipt 获取创建地址，并尝试使用 `trace_block` 或 `debug_traceBlockByNumber` + `callTracer` 发现内部 CREATE/CREATE2。发现地址还会通过 `eth_getCode` 检查，空代码地址会被过滤。
+
+Trace 接口不是所有 RPC 节点都开放。发现结果会显式返回 trace 是否可用；trace 不可用时只能确认顶层部署，不能宣称完整发现工厂合约部署。历史任务、游标和部署记录表结构见 `docs/chain-discovery.md`。
+
+注意：当前发现核心尚未接入 API、BullMQ Worker、历史区块任务调度、实时监听或数据库持久化，因此还不能作为自动链上监控功能使用。
 
 ## 漏洞归一化与证据
 
@@ -60,4 +60,4 @@ CI 会启动完整 Docker Compose 环境，提交本地重入测试合约，等�
 
 ## 多文件源码包
 
-Runner 会将源码包中的每个 .sol 文件分别作为 Slither 入口执行，以覆盖未被其他文件导入的独立合约。导入依赖可能使同一告警在多个入口中重复出现，Runner 会按规则、文件、行号、标题和描述去重。所有入口共用总执行时限和输出上限；任一入口编译或分析失败，整个引擎结果会标记为 failed，同时保留已经获得的部分告警。该多文件行为已纳入真实 Runner 容器集成测试，并在 CI 中通过。复杂 Hardhat/Foundry 构建配置、Remappings 和依赖下载仍未支持。
+Runner 会将源码包中的每个 `.sol` 文件分别作为 Slither 入口执行，以覆盖未被其他文件导入的独立合约。导入依赖可能使同一告警在多个入口中重复出现，Runner 会按规则、文件、行号、标题和描述去重。所有入口共用总执行时限和输出上限；任一入口编译或分析失败，整个引擎结果会标记为 failed，同时保留已经获得的部分告警。该多文件行为已纳入真实 Runner 容器集成测试，并在 CI 中通过。复杂 Hardhat/Foundry 构建配置、Remappings 和依赖下载仍未支持。
