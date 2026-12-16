@@ -9,7 +9,7 @@ import { sendEmailNotification, sendTelegramNotification } from "./notifications
 import { decryptTotpSecret, encryptTotpSecret, generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, verifyTotpCode } from "./mfa.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
-import { redis, scanQueue, discoveryQueue, exportQueue } from "./queue.js";
+import { redis, scanQueue, discoveryQueue, exportQueue, fuzzQueue } from "./queue.js";
 import { clearSessionCookie, createSessionToken, hashPassword, hashSessionToken, registerApiAuthentication, sessionCookie, verifyPassword } from "./auth.js";
 
 const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024 });
@@ -1225,6 +1225,7 @@ app.addHook("onClose", async () => {
   await scanQueue.close();
   await discoveryQueue.close();
   await exportQueue.close();
+  await fuzzQueue.close();
   await redis.quit();
   await closeDatabase();
 });
