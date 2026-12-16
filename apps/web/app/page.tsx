@@ -90,6 +90,7 @@ export default function Home() {
   const [newUserRole, setNewUserRole] = useState("analyst");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
+  const [passwordMfaCode, setPasswordMfaCode] = useState("");
 
   const load = useCallback(async (tab: Tab) => {
     setLoading(true); setError("");
@@ -163,7 +164,7 @@ export default function Home() {
       await api("/api/v1/auth/password", { method: "POST", body: JSON.stringify({
         currentPassword, newPassword: nextPassword
       })});
-      setCurrentPassword(""); setNextPassword("");
+      setCurrentPassword(""); setNextPassword(""); setPasswordMfaCode("");
       setError("密码已更新，其他登录会话已撤销。");
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
@@ -466,6 +467,7 @@ export default function Home() {
           <form className="form-grid" onSubmit={changePassword}>
             <label>当前密码<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
             <label>新密码<input type="password" autoComplete="new-password" minLength={12} required value={nextPassword} onChange={e=>setNextPassword(e.target.value)}/></label>
+            {data.mfaStatus?.enabled && <label>动态验证码或未使用的恢复码<input required value={passwordMfaCode} onChange={e=>setPasswordMfaCode(e.target.value)}/></label>}
             <div className="align-end"><button className="button primary">更新密码</button></div>
           </form>
         </div>
