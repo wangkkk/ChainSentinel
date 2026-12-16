@@ -6,7 +6,7 @@ Base URL: `http://localhost:3000`
 
 `GET /health`
 
-Returns API status and Redis connectivity. A degraded dependency returns HTTP 503.
+Returns API status and Redis/PostgreSQL connectivity. A degraded dependency returns HTTP 503.
 
 ## Supported chains
 
@@ -18,18 +18,57 @@ Returns the initial chain catalogue. Entries are metadata only; chain ingestion 
 
 `POST /api/v1/scans`
 
+The caller must provide source code explicitly. Explorer-based source acquisition is not implemented.
+
 Request:
 
 ```json
 {
   "chain": "base",
   "address": "0x0000000000000000000000000000000000000000",
-  "reason": "manual"
+  "reason": "manual",
+  "compilerVersion": "0.8.24",
+  "files": [
+    {
+      "path": "src/Example.sol",
+      "content": "pragma solidity ^0.8.24; contract Example {}"
+    }
+  ]
 }
 ```
 
 - `chain`: `ethereum`, `bsc`, or `base`
 - `address`: 20-byte EVM address
 - `reason`: `manual`, `deployment`, or `rescan` (defaults to `manual`)
+- `compilerVersion`: optional compiler version string
+- `files`: 1–100 relative source paths and UTF-8 contents; total bundle limit is 2 MiB
 
-Returns HTTP 202 with a queue task ID. This endpoint currently enqueues work, but no scanner consumer is connected yet. An accepted task is not a completed scan.
+Absolute paths, dot-segments, duplicate paths, oversized files, and unknown fields are rejected.
+
+Returns HTTP 202 after the contract, source version, and scan task have been persisted and the BullMQ job has been accepted:
+
+```json
+{
+  "data": {
+    "taskId": "00000000-0000-4000-8000-000000000000",
+    "state": "queued",
+    "chain": "base",
+    "address": "0x0000000000000000000000000000000000000000"
+  }
+}
+```
+
+## Get scan task status
+
+`GET /api/v1/scans/{taskId}`
+
+Returns the persisted task status and timestamps. Status values are:
+
+- `queued`: persisted and waiting for a worker
+- `running`: worker has claimed the task
+- `completed`: scanner returned completed engine results
+- `blocked`: source was accepted, but safe engine execution is unavailable or prerequisites are missing
+- `failed`: an infrastructure or processing error occurred
+- `cancelled`: reserved for future cancellation support
+
+A queued response is not evidence that a scan completed. In the current milestone, the scanner deliberately returns `not_implemented`, so valid tasks will end in `blocked` until the isolated runner is available.
