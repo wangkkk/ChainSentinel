@@ -1,5 +1,6 @@
 export type ChainKey = "ethereum" | "bsc" | "base";
 export type Severity = "critical" | "high" | "medium" | "low" | "informational";
+export type Confidence = "high" | "medium" | "low";
 
 export interface ScanRequest {
   chain: ChainKey;
@@ -13,11 +14,14 @@ export interface Finding {
   title: string;
   description: string;
   severity: Severity;
-  confidence: "high" | "medium" | "low";
+  confidence: Confidence;
   file?: string;
   line?: number;
+  endLine?: number;
+  column?: number;
   fingerprint: string;
   evidence?: string;
+  raw?: unknown;
 }
 
 export interface EngineResult {
