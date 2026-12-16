@@ -98,4 +98,25 @@ const jobsList = await apiFetch(`${api}/api/v1/discovery/jobs?page=1&pageSize=20
 if (!jobsList.ok || !(await jobsList.json()).data.some((item) => item.id === managedJob.jobId)) {
   throw new Error("Discovery job list did not return the cancelled job");
 }
-console.log("Historical discovery, archive, statistics and Excel export end-to-end test passed.");
+const asyncExportResponse = await apiFetch(`${api}/api/v1/exports/jobs`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ chainId: 1 })
+});
+if (asyncExportResponse.status !== 202) throw new Error(`Async export creation failed: HTTP ${asyncExportResponse.status} ${await asyncExportResponse.text()}`);
+const asyncExportId = (await asyncExportResponse.json()).data.exportId;
+const asyncExport = await waitFor(async () => {
+  const response = await apiFetch(`${api}/api/v1/exports/jobs/${asyncExportId}`);
+  if (!response.ok) throw new Error(`Async export status returned HTTP ${response.status}`);
+  const payload = await response.json();
+  if (payload.data.status === "failed") throw new Error(payload.data.error ?? "Async export failed");
+  return payload.data.status === "completed" ? payload.data : null;
+}, "asynchronous XLSX export to complete", 90_000);
+if (!asyncExport.downloadUrl) throw new Error("Completed export did not provide a download URL");
+const asyncDownload = await apiFetch(`${api}${asyncExport.downloadUrl}`);
+if (!asyncDownload.ok || !asyncDownload.headers.get("content-type")?.includes("spreadsheetml.sheet")) {
+  throw new Error(`Async export download failed: HTTP ${asyncDownload.status}`);
+}
+const asyncBytes = Buffer.from(await asyncDownload.arrayBuffer());
+if (asyncBytes.length < 100 || asyncBytes.readUInt32LE(0) !== 0x04034b50) throw new Error("Async export is not a valid XLSX package");
+console.log("Historical discovery, archive, statistics, synchronous and asynchronous Excel export E2E passed.");
