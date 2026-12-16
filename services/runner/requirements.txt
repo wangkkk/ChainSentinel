@@ -1,5 +1,6 @@
 fastapi==0.115.8
 uvicorn[standard]==0.34.0
 pydantic==2.10.6
+httpx==0.28.1
 slither-analyzer==0.11.6
 solc-select==1.2.0

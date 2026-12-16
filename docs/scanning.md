@@ -6,7 +6,7 @@
 2. 在隔离 Runner 中执行 Slither，作为主要静态分析引擎。
 3. 在独立隔离 Runner 中执行 Wake，作为第二静态分析引擎。
 4. 标准分析使用 Slither + Wake；深度分析通过 `analysisProfile=deep` 追加 Mythril 符号执行。
-5. 后续加入 ChainSentinel 声明式自定义规则，并为每条规则配套正例、反例。
+5. 执行 ChainSentinel 声明式 AST 自定义规则。
 6. 只有在具备合适测试 Harness 和明确安全属性时，才使用 Foundry/Echidna。
 7. 对多引擎结果进行关联、去重和置信度评估，再进入人工审核。
 
@@ -15,6 +15,10 @@ Aderyn 已不再作为默认引擎依赖。新部署不应依赖已归档且不�
 ## 引擎适配器约定
 
 每个引擎需要返回名称、版本、执行状态、耗时、标准化漏洞、规则 ID、严重程度、置信度、源码位置、稳定指纹、证据和原始输出引用。缺少可执行文件或编译器版本不支持时，必须返回跳过或阻塞状态，不能伪装成扫描成功且零漏洞。
+
+## 自定义规则
+
+自定义规则存放在 PostgreSQL，扫描 Worker 只加载启用的规则。规则不允许上传 Python、Shell 或任意正则表达式；当前支持两类 Solidity AST 匹配：`member_access`（如 `tx.origin`、`block.timestamp`）和 `function_call`（如 `delegatecall`、`selfdestruct`）。规则由 Slither Runner 的独立子进程执行，返回独立的 `custom-rules` 引擎结果，并参与统一漏洞归并。编译器缺失或版本不支持时标记为 blocked。规则 CRUD、试跑接口和历史记录见[自定义规则说明](custom-rules.md)。
 
 ## 隔离与资源限制
 

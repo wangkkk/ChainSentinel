@@ -19,7 +19,7 @@
 | 历史发现任务 API / Worker | CI 已验证 | 本地模拟 RPC 端到端测试覆盖任务创建、链 ID 校验、部署发现、持久化和任务完成 |
 | Wake 第二静态分析引擎 | CI 已验证 | 独立容器、JSON 输出解析、统一 Finding；真实 tx-origin 检测及扫描入库端到端测试通过 |
 | Mythril | 已实现，待 CI 验证 | 独立 Python 3.10 / Mythril 0.24.8 Runner；deep profile 可选启用；仅支持 solc 0.8.30，资源开销较大 |
-| 自定义漏洞规则 | 尚未实现 | 尚无规则管理与执行器 |
+| 自定义漏洞规则 | 已实现，待 CI 验证 | 声明式 AST 规则、CRUD、试跑历史、扫描 Worker 自动加载；支持成员访问和函数调用匹配 |
 | 漏洞基准测试库 | 已实现，待 CI 验证 | 固定 Slither 0.11.6 / Solidity 0.8.30 基准集，含 9 个漏洞类别样例和 safe baseline；CI 真实 Runner 容器逐条验证 detector 与严重程度 |
 | 历史区块回溯 | CI 已验证 | 使用模拟 RPC 完成有限区块范围任务；真实主网验证目前只覆盖 RPC 只读连通性 |
 | 实时区块监控 | CI 已验证 | 模拟 RPC 端到端测试覆盖持续追块、部署发现、源码 outbox 和代理关系 |

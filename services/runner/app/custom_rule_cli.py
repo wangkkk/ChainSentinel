@@ -1,0 +1,149 @@
+import json
+import sys
+from pathlib import Path
+
+from slither import Slither
+
+from app.custom_rule_schema import validate_rule
+
+EXPRESSION_CLASS_NAMES = {
+    "MemberAccess", "CallExpression", "Identifier", "BinaryOperation",
+    "UnaryOperation", "IndexAccess", "TupleExpression", "ConditionalExpression",
+    "TypeConversion", "ElementaryTypeNameExpression", "NewExpression",
+    "AssignmentOperation", "Literal", "TypeNameExpression"
+}
+
+
+def is_expression(value) -> bool:
+    if value is None:
+        return False
+    return (
+        type(value).__module__.startswith("slither.core.expressions")
+        or type(value).__name__ in EXPRESSION_CLASS_NAMES
+    )
+
+
+def walk_expression(root):
+    stack = [root]
+    visited = set()
+    while stack:
+        current = stack.pop()
+        if not is_expression(current) or id(current) in visited:
+            continue
+        visited.add(id(current))
+        yield current
+        try:
+            values = vars(current).values()
+        except TypeError:
+            continue
+        for value in values:
+            if is_expression(value):
+                stack.append(value)
+            elif isinstance(value, (list, tuple)):
+                stack.extend(item for item in value if is_expression(item))
+
+
+def called_name(expression) -> str | None:
+    called = getattr(expression, "called", None)
+    if called is None:
+        called = getattr(expression, "expression", None)
+    if called is None:
+        return None
+    name = (
+        getattr(called, "member_name", None)
+        or getattr(called, "name", None)
+        or getattr(called, "value", None)
+    )
+    if name:
+        return str(name)
+    return str(called).split(".")[-1].split("(")[0].strip()
+
+
+def matches(expression, rule: dict) -> bool:
+    match = rule["match"]
+    if match["type"] == "member_access":
+        for item in walk_expression(expression):
+            if type(item).__name__ != "MemberAccess":
+                continue
+            if getattr(item, "member_name", None) != match["member"]:
+                continue
+            base = getattr(item, "expression", None)
+            if str(base).strip() == match["base"]:
+                return True
+        return False
+    expected = match["name"]
+    return any(
+        type(item).__name__ == "CallExpression" and called_name(item) == expected
+        for item in walk_expression(expression)
+    )
+
+
+def source_location(node, root: Path) -> tuple[str, int | None, int | None]:
+    mapping = getattr(node, "source_mapping", None)
+    lines = getattr(mapping, "lines", None) or []
+    filename = getattr(mapping, "filename", None)
+    path = getattr(filename, "relative", None) or getattr(filename, "short", None)
+    if not path:
+        absolute = getattr(filename, "absolute", None)
+        if absolute:
+            try:
+                path = str(Path(absolute).resolve().relative_to(root))
+            except ValueError:
+                path = Path(absolute).name
+    line = lines[0] if lines else None
+    end_line = lines[-1] if lines else line
+    return str(path or ""), line, end_line
+
+
+def run(project_root: Path, rules: list[dict]) -> list[dict]:
+    normalized_rules = [validate_rule(rule) for rule in rules]
+    slither = Slither(str(project_root))
+    findings = []
+    seen = set()
+    contracts = getattr(slither, "contracts_derived", None) or slither.contracts
+    for contract in contracts:
+        functions = getattr(contract, "functions_declared", None) or contract.functions
+        for function in functions:
+            for node in function.nodes:
+                expression = getattr(node, "expression", None)
+                if expression is None:
+                    continue
+                for rule in normalized_rules:
+                    if not matches(expression, rule):
+                        continue
+                    file_path, line, end_line = source_location(node, project_root)
+                    key = (rule["id"], contract.name, function.name, file_path, line)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    findings.append({
+                        "engine": "custom-rules",
+                        "ruleId": rule["id"],
+                        "category": rule["category"],
+                        "title": rule["name"],
+                        "description": rule["description"],
+                        "severity": rule["severity"],
+                        "confidence": rule["confidence"],
+                        "file": file_path,
+                        "line": line,
+                        "endLine": end_line,
+                        "evidence": str(expression)[:4000],
+                        "raw": {
+                            "contract": contract.name,
+                            "function": function.name,
+                            "match": rule["match"]
+                        }
+                    })
+    return findings
+
+
+def main():
+    root = Path(sys.argv[1]).resolve()
+    rules_path = Path(sys.argv[2]).resolve()
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))
+    findings = run(root, rules)
+    print(json.dumps({"findings": findings}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

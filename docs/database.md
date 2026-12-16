@@ -18,6 +18,8 @@
 | scan_results | 每个分析引擎的执行结果和原始输出 |
 | vulnerabilities | 去重后的标准化漏洞 |
 | vulnerability_evidence | 关联到引擎执行记录的漏洞证据 |
+| custom_rules | 声明式自定义漏洞规则及启用状态 |
+| custom_rule_test_runs | 自定义规则试跑记录和结果 |
 | notifications | 外发通知的审核和发送状态 |
 
 ## 数据建模原则
@@ -45,9 +47,10 @@
 | 006_source_fetch_queue.sql | 源码状态字段和事务性 outbox 队列 |
 | 007_proxy_relations.sql | 代理与实现合约关系 |
 | 008_analysis_profiles.sql | standard/deep 分析配置 |
+| 009_custom_rules.sql | 自定义规则定义、版本和试跑记录 |
 
 ## 当前持久化流程
 
 API 提交扫描时，在一个事务中写入或更新合约、保存源码版本并创建任务，然后将任务加入 BullMQ。历史发现和实时监控在同一事务中写入部署记录和源码采集 outbox。Source Worker 获取源码后保存版本并创建扫描任务。
 
-扫描 Worker 将引擎结果、漏洞归并、证据和任务最终状态写入 PostgreSQL。深度分析缺少 Mythril Runner 时，任务标记为 `blocked`，但已完成的标准引擎结果仍会保存。正式部署前仍需补充备份和迁移回滚流程。
+扫描 Worker 将引擎结果、漏洞归并、证据和任务最终状态写入 PostgreSQL。深度分析缺少 Mythril Runner 时，任务标记为 `blocked`，但已完成的标准引擎结果仍会保存。启用的自定义规则由 Worker 从 `custom_rules` 读取，作为独立引擎结果持久化；规则试跑结果单独写入 `custom_rule_test_runs`。正式部署前仍需补充备份和迁移回滚流程。

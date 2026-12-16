@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, "/app")
 
-from app.main import RunRequest, run_slither
+from fastapi.testclient import TestClient
+from app.main import RunRequest, run_slither, app
 
 ADDRESS = "0x0000000000000000000000000000000000000001"
 FIXTURES_DIR = Path(os.getenv("BENCHMARK_FIXTURES_DIR", "/opt/fixtures"))
@@ -50,3 +51,40 @@ for fixture in manifest["fixtures"]:
 print("Slither benchmark passed:")
 for item in summary:
     print(f"- {item['fixture']}: {', '.join(item['rules']) or 'no findings'}")
+
+# Run AST-backed custom rules against two independent fixtures.
+client = TestClient(app)
+custom_rules = [
+    {
+        "id": "benchmark-tx-origin",
+        "name": "tx.origin authorization",
+        "description": "Avoid tx.origin as an authorization identity.",
+        "category": "access-control",
+        "severity": "high",
+        "confidence": "high",
+        "match": {"type": "member_access", "base": "tx", "member": "origin"}
+    },
+    {
+        "id": "benchmark-delegatecall",
+        "name": "Unrestricted delegatecall",
+        "description": "Review delegatecall targets controlled by callers.",
+        "category": "low-level-call",
+        "severity": "high",
+        "confidence": "medium",
+        "match": {"type": "function_call", "name": "delegatecall"}
+    }
+]
+custom_files = [
+    {"path": "tx_origin.sol", "content": (FIXTURES_DIR / "tx_origin.sol").read_text(encoding="utf-8")},
+    {"path": "controlled_delegatecall.sol", "content": (FIXTURES_DIR / "controlled_delegatecall.sol").read_text(encoding="utf-8")}
+]
+custom_response = client.post("/api/v1/custom-rules/run", json={
+    "chain": "base", "address": ADDRESS, "compiler_version": manifest["solidityVersion"],
+    "files": custom_files, "rules": custom_rules
+})
+assert custom_response.status_code == 200, custom_response.text
+custom_result = custom_response.json()
+assert custom_result["status"] == "completed", custom_result
+custom_rule_ids = {item["ruleId"] for item in custom_result["findings"]}
+assert {"benchmark-tx-origin", "benchmark-delegatecall"}.issubset(custom_rule_ids), custom_result
+print("AST-backed custom rule smoke test passed.")

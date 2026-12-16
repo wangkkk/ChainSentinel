@@ -320,6 +320,160 @@ app.post("/api/v1/contracts/:chainId/:address/source-scan", async (request, repl
   });
 });
 
+const customRuleMatch = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("member_access"),
+    base: z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/),
+    member: z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/)
+  }).strict(),
+  z.object({
+    type: z.literal("function_call"),
+    name: z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/)
+  }).strict()
+]);
+const customRuleSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,119}$/),
+  name: z.string().min(1).max(180),
+  description: z.string().min(1).max(8000),
+  category: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
+  severity: z.enum(["critical", "high", "medium", "low", "informational"]),
+  confidence: z.enum(["high", "medium", "low"]),
+  enabled: z.boolean().optional(),
+  match: customRuleMatch
+}).strict();
+
+const customRuleTestRequest = z.object({
+  chain: z.enum(["ethereum", "bsc", "base"]),
+  address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+  compilerVersion: z.string().max(80).optional(),
+  contractName: z.string().max(180).optional(),
+  files: z.array(sourceFile).min(1).max(100)
+}).strict().superRefine((value, context) => {
+  const totalBytes = value.files.reduce((sum, file) => sum + Buffer.byteLength(file.content, "utf8"), 0);
+  if (totalBytes > 2 * 1024 * 1024) {
+    context.addIssue({ code: "custom", message: "Source bundle exceeds 2 MiB", path: ["files"] });
+  }
+});
+
+app.get("/api/v1/custom-rules", async (_request, reply) => {
+  const result = await db.query(
+    `SELECT rule_key,name,description,category,severity,confidence,definition,
+            enabled,version,created_at,updated_at
+     FROM custom_rules ORDER BY rule_key`
+  );
+  return reply.send({ data: result.rows });
+});
+
+app.post("/api/v1/custom-rules", async (request, reply) => {
+  const parsed = customRuleSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_custom_rule", details: parsed.error.flatten() });
+  const { enabled = true, ...definition } = parsed.data;
+  try {
+    const result = await db.query(
+      `INSERT INTO custom_rules(rule_key,name,description,category,severity,confidence,definition,enabled)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
+       RETURNING rule_key,name,description,category,severity,confidence,definition,enabled,version,created_at,updated_at`,
+      [definition.id,definition.name,definition.description,definition.category,definition.severity,
+        definition.confidence,JSON.stringify(definition),enabled]
+    );
+    return reply.code(201).send({ data: result.rows[0] });
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      return reply.code(409).send({ error: "custom_rule_exists", message: "A rule with this ID already exists." });
+    }
+    throw error;
+  }
+});
+
+app.put("/api/v1/custom-rules/:ruleKey", async (request, reply) => {
+  const params = request.params as { ruleKey: string };
+  const parsed = customRuleSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_custom_rule", details: parsed.error.flatten() });
+  if (parsed.data.id !== params.ruleKey) {
+    return reply.code(400).send({ error: "rule_key_mismatch", message: "The rule ID must match the URL." });
+  }
+  const { enabled = true, ...definition } = parsed.data;
+  const result = await db.query(
+    `UPDATE custom_rules SET name=$2,description=$3,category=$4,severity=$5,confidence=$6,
+       definition=$7::jsonb,enabled=$8,version=version+1,updated_at=NOW()
+     WHERE rule_key=$1
+     RETURNING rule_key,name,description,category,severity,confidence,definition,enabled,version,created_at,updated_at`,
+    [params.ruleKey,definition.name,definition.description,definition.category,definition.severity,
+      definition.confidence,JSON.stringify(definition),enabled]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "custom_rule_not_found" });
+  return reply.send({ data: result.rows[0] });
+});
+
+app.delete("/api/v1/custom-rules/:ruleKey", async (request, reply) => {
+  const params = request.params as { ruleKey: string };
+  const result = await db.query(
+    `UPDATE custom_rules SET enabled=FALSE,version=version+1,updated_at=NOW()
+     WHERE rule_key=$1 RETURNING rule_key,enabled,version`,
+    [params.ruleKey]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "custom_rule_not_found" });
+  return reply.send({ data: result.rows[0] });
+});
+
+app.post("/api/v1/custom-rules/:ruleKey/test", async (request, reply) => {
+  const params = request.params as { ruleKey: string };
+  const parsed = customRuleTestRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_custom_rule_test", details: parsed.error.flatten() });
+  const rule = await db.query("SELECT definition FROM custom_rules WHERE rule_key=$1", [params.ruleKey]);
+  if (!rule.rowCount) return reply.code(404).send({ error: "custom_rule_not_found" });
+  const input = parsed.data;
+  const sourceHash = createHash("sha256").update(JSON.stringify(input.files)).digest("hex");
+  let scanResult: any;
+  try {
+    const response = await fetch(`${config.SCANNER_URL}/api/v1/scan`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chain: input.chain, address: input.address.toLowerCase(),
+        compiler_version: input.compilerVersion ?? null,
+        contract_name: input.contractName ?? null,
+        analysis_profile: "standard", custom_rules: [rule.rows[0].definition],
+        files: input.files
+      }),
+      signal: AbortSignal.timeout(150_000)
+    });
+    scanResult = await response.json();
+    if (!response.ok) return reply.code(502).send({ error: "custom_rule_test_failed", details: scanResult });
+  } catch (error) {
+    return reply.code(502).send({
+      error: "custom_rule_test_unavailable",
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+  const customEngine = (scanResult.engines ?? []).find((item: any) => item.engine === "custom-rules");
+  if (!customEngine) return reply.code(502).send({ error: "custom_rule_result_missing", details: scanResult });
+  const status = customEngine.status === "completed" ? "completed" : customEngine.status === "skipped" ? "blocked" : "failed";
+  const matchedCount = Array.isArray(customEngine.findings) ? customEngine.findings.length : 0;
+  const saved = await db.query(
+    `INSERT INTO custom_rule_test_runs(rule_key,source_hash,status,matched_count,result)
+     VALUES($1,$2,$3,$4,$5::jsonb) RETURNING id,created_at`,
+    [params.ruleKey,sourceHash,status,matchedCount,JSON.stringify(customEngine)]
+  );
+  return reply.send({
+    data: {
+      testRunId: saved.rows[0].id, status, matchedCount,
+      findings: customEngine.findings ?? [], createdAt: saved.rows[0].created_at
+    }
+  });
+});
+
+app.get("/api/v1/custom-rules/:ruleKey/tests", async (request, reply) => {
+  const params = request.params as { ruleKey: string };
+  const result = await db.query(
+    `SELECT id,source_hash,status,matched_count,result,created_at
+     FROM custom_rule_test_runs WHERE rule_key=$1
+     ORDER BY created_at DESC LIMIT 50`,
+    [params.ruleKey]
+  );
+  return reply.send({ data: result.rows });
+});
+
 app.post("/api/v1/scans", async (request, reply) => {
   const parsed = scanRequest.safeParse(request.body);
   if (!parsed.success) {

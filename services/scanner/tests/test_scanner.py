@@ -133,3 +133,57 @@ def test_rejects_windows_style_path_traversal():
     body = valid_payload()
     body["files"][0]["path"] = r"src\..\outside.sol"
     assert client.post("/api/v1/scan", json=body).status_code == 422
+
+
+def test_custom_rules_are_run_in_the_isolated_slither_runner(monkeypatch):
+    class Response:
+        def __init__(self, payload): self.payload = payload
+        def raise_for_status(self): pass
+        def json(self): return self.payload
+    rule = {
+        "id": "avoid-tx-origin",
+        "name": "Avoid tx.origin",
+        "description": "Do not use tx.origin for authorization.",
+        "category": "access-control",
+        "severity": "high",
+        "confidence": "high",
+        "match": {"type": "member_access", "base": "tx", "member": "origin"}
+    }
+    urls = []
+    def fake_post(url, **kwargs):
+        urls.append(url)
+        if url.endswith("/api/v1/custom-rules/run"):
+            return Response({"engine": "custom-rules", "status": "completed", "findings": [], "duration_ms": 5})
+        engine = "wake" if "wake-runner" in url else "slither"
+        return Response({"engine": engine, "status": "completed", "findings": [], "duration_ms": 5})
+    monkeypatch.setattr(scanner.httpx, "post", fake_post)
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
+    response = client.post("/api/v1/scan", json={**valid_payload(), "custom_rules": [rule]})
+    body = response.json()
+    assert body["status"] == "completed"
+    assert any(item["engine"] == "custom-rules" for item in body["engines"])
+    assert any(url.endswith("/api/v1/custom-rules/run") for url in urls)
+
+
+def test_custom_rule_runner_failure_fails_the_scan(monkeypatch):
+    class Response:
+        def __init__(self, payload): self.payload = payload
+        def raise_for_status(self): pass
+        def json(self): return self.payload
+    def fake_post(url, **kwargs):
+        if url.endswith("/api/v1/custom-rules/run"):
+            return Response({"engine": "custom-rules", "status": "failed", "findings": [], "error": "compile failed"})
+        return Response({"engine": "static", "status": "completed", "findings": [], "duration_ms": 5})
+    monkeypatch.setattr(scanner.httpx, "post", fake_post)
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
+    rule = {
+        "id": "avoid-tx-origin",
+        "name": "Avoid tx.origin",
+        "description": "Do not use tx.origin for authorization.",
+        "category": "access-control",
+        "severity": "high",
+        "confidence": "high",
+        "match": {"type": "member_access", "base": "tx", "member": "origin"}
+    }
+    response = client.post("/api/v1/scan", json={**valid_payload(), "custom_rules": [rule]})
+    assert response.json()["status"] == "failed"

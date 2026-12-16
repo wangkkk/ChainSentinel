@@ -3,7 +3,8 @@ FROM python:3.10-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/home/mythril \
-    SOLC_SELECT_HOME=/home/mythril/.solc-select
+    SOLC_SELECT_HOME=/home/mythril/.solc-select \
+    MPLCONFIGDIR=/tmp/matplotlib
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential gcc g++ libffi-dev libssl-dev ca-certificates \

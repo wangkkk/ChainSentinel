@@ -11,10 +11,13 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.custom_rule_schema import validate_rule
+
 app = FastAPI(title="ChainSentinel Isolated Runner", version="0.1.0")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 TIMEOUT_SECONDS = int(os.getenv("SLITHER_TIMEOUT_SECONDS", "120"))
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+CUSTOM_RULE_TIMEOUT_SECONDS = int(os.getenv("CUSTOM_RULE_TIMEOUT_SECONDS", "90"))
 
 
 class SourceFile(BaseModel):
@@ -47,6 +50,28 @@ class RunRequest(BaseModel):
             raise ValueError("duplicate source paths")
         if not any(item.path.endswith(".sol") for item in self.files):
             raise ValueError("no Solidity source file found")
+        return self
+
+
+class CustomRulesRequest(BaseModel):
+    chain: Literal["ethereum", "bsc", "base"]
+    address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
+    compiler_version: str | None = Field(default=None, max_length=80)
+    files: list[SourceFile] = Field(min_length=1, max_length=100)
+    rules: list[dict] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_bundle(self):
+        if sum(len(item.content.encode("utf-8")) for item in self.files) > 2 * 1024 * 1024:
+            raise ValueError("source bundle exceeds 2 MiB")
+        if len({item.path for item in self.files}) != len(self.files):
+            raise ValueError("duplicate source paths")
+        if not any(item.path.endswith(".sol") for item in self.files):
+            raise ValueError("no Solidity source file found")
+        normalized = [validate_rule(rule) for rule in self.rules]
+        if len({rule["id"] for rule in normalized}) != len(normalized):
+            raise ValueError("duplicate custom rule ids")
+        self.rules = normalized
         return self
 
 
@@ -221,3 +246,54 @@ def run_slither(request: RunRequest):
                 "duration_ms": duration_ms, "findings": findings, "error": None
             }]
         }
+
+
+@app.post("/api/v1/custom-rules/run")
+def run_custom_rules(request: CustomRulesRequest):
+    started = time.monotonic()
+    if not request.compiler_version or not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", request.compiler_version):
+        return {"engine": "custom-rules", "version": "1", "status": "skipped",
+                "duration_ms": 0, "findings": [],
+                "error": f"Unsupported or missing Solidity compiler: {request.compiler_version}"}
+    with tempfile.TemporaryDirectory(prefix="chainsentinel-custom-rules-") as temporary:
+        root = Path(temporary).resolve()
+        for source in request.files:
+            target = (root / source.path).resolve()
+            if not target.is_relative_to(root):
+                raise HTTPException(status_code=422, detail="Source path escaped workspace.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.content, encoding="utf-8")
+
+        rules_path = root / ".chainsentinel-custom-rules.json"
+        rules_path.write_text(json.dumps(request.rules), encoding="utf-8")
+        try:
+            completed = subprocess.run(
+                ["python", "-m", "app.custom_rule_cli", str(root), str(rules_path)],
+                cwd=root, env={**os.environ, "PYTHONPATH": "/app", "TMPDIR": "/tmp"},
+                capture_output=True, text=True, timeout=CUSTOM_RULE_TIMEOUT_SECONDS,
+                check=False, preexec_fn=_limits
+            )
+        except subprocess.TimeoutExpired:
+            return {"engine": "custom-rules", "version": "1", "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": f"Custom rule analysis timed out after {CUSTOM_RULE_TIMEOUT_SECONDS} seconds."}
+        except OSError as error:
+            return {"engine": "custom-rules", "version": "1", "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": f"Could not start custom rule analyzer: {str(error)[:500]}"}
+
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "Custom rule analysis failed.")[-3000:]
+            return {"engine": "custom-rules", "version": "1", "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": detail}
+        try:
+            payload = json.loads(completed.stdout)
+            findings = payload.get("findings")
+            if not isinstance(findings, list):
+                raise ValueError("custom rule analyzer did not return a findings array")
+        except (json.JSONDecodeError, ValueError) as error:
+            return {"engine": "custom-rules", "version": "1", "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": str(error)}
+        return {"engine": "custom-rules", "version": "1", "status": "completed",
+                "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}

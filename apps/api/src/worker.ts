@@ -47,6 +47,11 @@ const worker = new Worker<ScanJob>(
         return;
       }
 
+      const customRulesResult = await db.query(
+        "SELECT definition FROM custom_rules WHERE enabled = TRUE ORDER BY rule_key"
+      );
+      const customRules = customRulesResult.rows.map((row) => row.definition);
+
       const response = await fetch(`${config.SCANNER_URL}/api/v1/scan`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -57,7 +62,8 @@ const worker = new Worker<ScanJob>(
           files,
           compiler_version: task.source_bundle.compilerVersion ?? null,
           contract_name: task.source_bundle.contractName ?? null,
-          analysis_profile: task.analysis_profile ?? "standard"
+          analysis_profile: task.analysis_profile ?? "standard",
+          custom_rules: customRules
         }),
         signal: AbortSignal.timeout(600_000)
       });

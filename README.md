@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义规则、管理后台、认证和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义 AST 规则已接入，仍需 CI 真实容器验证；管理后台、认证和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -51,6 +51,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - 手动提交 Solidity 源码并通过 BullMQ 执行扫描。
 - Slither 0.11.6 与 Wake 5.0.0 双引擎静态分析；可选 Mythril 0.24.8 深度符号执行（deep profile）。
 - Slither 检测基准集覆盖 9 类漏洞并包含 safe baseline。
+- 声明式 AST 自定义规则，支持成员访问和函数调用匹配，可在扫描前试跑并保存历史。
 - 漏洞标准化、跨引擎指纹去重、证据和原始结果持久化。
 - Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务和持续区块监控。
 - 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。

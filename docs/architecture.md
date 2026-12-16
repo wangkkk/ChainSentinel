@@ -15,7 +15,7 @@
 | Slither Runner | 隔离运行 Slither | 已实现并通过真实容器测试 |
 | Wake Runner | 隔离运行 Wake | 已实现并通过真实容器检测及扫描入库测试 |
 | Mythril Runner | 对指定源码入口执行符号执行 | 独立可选容器；仅 deep profile 调用，默认关闭 |
-| Mythril Runner | 对指定源码入口执行符号执行 | 独立可选容器；仅 deep profile 调用，默认关闭 |
+| 自定义规则执行器 | 基于 Solidity AST 匹配声明式规则 | 在 Slither Runner 内隔离执行，支持 member_access 和 function_call |
 | 管理后台 | 合约、漏洞、任务和规则管理界面 | 尚未实现 |
 | 披露管理 | 联系人验证、审批、通知和审计 | 尚未实现 |
 

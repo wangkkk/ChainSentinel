@@ -64,6 +64,19 @@
 }
 ```
 
+## 自定义漏洞规则
+
+规则采用声明式 JSON，由隔离 Slither Runner 基于 Solidity AST 执行，不支持上传 Python、Shell 或任意正则表达式。
+
+- `GET /api/v1/custom-rules`：列出规则。
+- `POST /api/v1/custom-rules`：创建规则。
+- `PUT /api/v1/custom-rules/{ruleKey}`：更新规则并递增版本。
+- `DELETE /api/v1/custom-rules/{ruleKey}`：停用规则，不物理删除。
+- `POST /api/v1/custom-rules/{ruleKey}/test`：提交源码试跑单条规则。
+- `GET /api/v1/custom-rules/{ruleKey}/tests`：查询最近 50 次试跑记录。
+
+创建并启用的规则会自动加入后续扫描任务。支持 `member_access` 和 `function_call` 两种 AST 匹配类型。完整定义见[自定义规则说明](custom-rules.md)。
+
 ## 查询扫描任务
 
 `GET /api/v1/scans/{taskId}`

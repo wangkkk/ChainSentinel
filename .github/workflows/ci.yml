@@ -58,8 +58,8 @@ jobs:
       - name: Build isolated Mythril runner image and run its tests
         run: |
           docker build -t chainsentinel-mythril-runner:test services/mythril-runner
-          docker run --rm --read-only --tmpfs /tmp:size=512m --tmpfs /home/mythril/.mythril:size=32m --memory 4g --cpus 1 \
-            -e MYTHRIL_TIMEOUT_SECONDS=60 -e MYTHRIL_DEBUG_OUTPUT=true chainsentinel-mythril-runner:test \
+          docker run --rm --read-only --tmpfs /tmp:size=512m --tmpfs /home/mythril/.mythril:size=512m --memory 4g --cpus 1 \
+            -e MYTHRIL_TIMEOUT_SECONDS=60 -e MYTHRIL_DEBUG_OUTPUT=true -e MPLCONFIGDIR=/tmp/matplotlib chainsentinel-mythril-runner:test \
             python /app/runner_integration_check.py
       - name: Run real Wake detector integration smoke test
         run: |
@@ -93,6 +93,8 @@ jobs:
         run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
       - name: Verify API-to-PostgreSQL scan pipeline end to end
         run: python scripts/scan-e2e.py
+      - name: Verify custom rule lifecycle and worker execution end to end
+        run: python scripts/custom-rules-e2e.py
       - name: Verify historical contract discovery end to end
         run: node scripts/discovery-e2e.mjs
       - name: Verify continuous contract monitoring end to end

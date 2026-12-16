@@ -36,6 +36,7 @@ class ScanRequest(BaseModel):
     compiler_version: str | None = Field(default=None, max_length=80)
     contract_name: str | None = Field(default=None, max_length=180)
     analysis_profile: Literal["standard", "deep"] = "standard"
+    custom_rules: list[dict] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def validate_bundle(self):
@@ -68,6 +69,28 @@ def _engine_call(url: str, engine: str, payload: dict, timeout: float) -> dict:
     except (httpx.HTTPError, ValueError) as error:
         return {"engine": engine, "status": "failed", "findings": [], "duration_ms": 0,
                 "error": f"{engine} runner unavailable: {str(error)[:500]}"}
+
+
+def _custom_rules_call(payload: dict, rules: list[dict]) -> dict:
+    try:
+        response = httpx.post(
+            f"{RUNNER_URL}/api/v1/custom-rules/run",
+            json={**payload, "rules": rules},
+            timeout=RUNNER_TIMEOUT_SECONDS
+        )
+        response.raise_for_status()
+        result = response.json()
+        result.setdefault("engine", "custom-rules")
+        result.setdefault("findings", [])
+        result.setdefault("duration_ms", 0)
+        return result
+    except httpx.TimeoutException:
+        return {"engine": "custom-rules", "status": "failed", "findings": [],
+                "duration_ms": int(RUNNER_TIMEOUT_SECONDS * 1000),
+                "error": "Custom rule runner timed out."}
+    except (httpx.HTTPError, ValueError) as error:
+        return {"engine": "custom-rules", "status": "failed", "findings": [],
+                "duration_ms": 0, "error": f"Custom rule runner unavailable: {str(error)[:500]}"}
 
 
 @app.get("/health")
@@ -140,6 +163,8 @@ def scan(request: ScanRequest):
         _engine_call(RUNNER_URL, "slither", payload, RUNNER_TIMEOUT_SECONDS),
         wake_result
     ]
+    if request.custom_rules:
+        engine_results.append(_custom_rules_call(payload, request.custom_rules))
 
     if request.analysis_profile == "deep":
         if not MYTHRIL_RUNNER_URL:
@@ -154,7 +179,14 @@ def scan(request: ScanRequest):
         engine_results.append(mythril_result)
 
     statuses = [item.get("status") for item in engine_results]
-    if request.analysis_profile == "deep" and engine_results[-1].get("status") == "skipped":
+    custom_rule_result = next((item for item in engine_results if item.get("engine") == "custom-rules"), None)
+    custom_rules_failed = bool(request.custom_rules) and custom_rule_result is not None and custom_rule_result.get("status") == "failed"
+    custom_rules_blocked = bool(request.custom_rules) and custom_rule_result is not None and custom_rule_result.get("status") == "skipped"
+    if custom_rules_failed:
+        status = "failed"
+    elif custom_rules_blocked:
+        status = "blocked"
+    elif request.analysis_profile == "deep" and engine_results[-1].get("status") == "skipped":
         status = "blocked"
     elif request.analysis_profile == "deep" and engine_results[-1].get("status") != "completed":
         status = "failed"
