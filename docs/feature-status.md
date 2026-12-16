@@ -13,7 +13,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Database migrations | Initial | Baseline plus versioned SQL migration; rollback tooling pending |
 | Redis / BullMQ producer | Initial | UUID task IDs and retry/backoff defaults |
 | BullMQ worker | Initial | Loads persisted source version, calls scanner, records task state |
-| Source bundle ingestion | Initial | Bounded JSON source files stored in contract_versions |
+| Source bundle ingestion | Initial | Bounded JSON source files stored in contract_versions; manual source is not explorer-verified |
 | Python scanner service | Initial | Request validation and engine inventory; no engine execution |
 | Slither execution | Planned | Requires isolated runner |
 | Aderyn execution | Planned | Requires isolated runner |
@@ -21,9 +21,11 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Chain listeners | Planned | Ethereum, BNB Chain, Base |
 | Explorer source acquisition | Planned | API keys/rate limits to be handled |
 | Contract/version tracking | Initial | Manual source versions stored; automated ingestion pending |
+| API authentication and rate limiting | Planned | Do not expose API publicly until implemented |
 | Next.js dashboard | Planned | Not started |
 | Email / Telegram disclosure | Planned | Human approval; disabled by default |
-| Automated tests and CI | Planned | Add and run against the working pipeline |
+| CI | Initial | API typecheck/build, Python syntax, Compose config validation |
+| Automated tests | Planned | API, worker, migration, and scanner tests not added yet |
 
 ## Milestones
 
@@ -32,7 +34,8 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 - [x] API and scanner service skeletons
 - [x] Docker Compose and environment template
 - [x] Architecture, setup, API, schema, scanning, and safety docs
-- [ ] Verify full build and container startup
+- [x] CI checks for API typecheck/build and Python syntax
+- [ ] Verify Compose service startup and container health
 
 ### M1 — Working scan pipeline
 - [x] PostgreSQL access layer and initial versioned migration runner
