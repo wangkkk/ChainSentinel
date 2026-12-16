@@ -72,7 +72,9 @@ app.post("/api/v1/auth/logout", async (request, reply) => {
 app.get("/api/v1/auth/me", async (request) => ({
   data: request.authUser
     ? { authenticated: true,id: request.authUser.id,email: request.authUser.email,role: request.authUser.role }
-    : { authenticated: false }
+    : config.NODE_ENV !== "production" && !config.BOOTSTRAP_ADMIN_EMAIL
+      ? { authenticated: true,id: "development",email: "development",role: "admin" }
+      : { authenticated: false }
 }));
 
 
