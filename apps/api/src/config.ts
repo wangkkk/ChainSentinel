@@ -12,6 +12,7 @@ const schema = z.object({
   SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
   DISCOVERY_QUEUE_NAME: z.string().default("contract-discovery"),
   DISCOVERY_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  DISCOVERY_BLOCK_DELAY_MS: z.coerce.number().int().min(0).max(10000).default(100),
   ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())

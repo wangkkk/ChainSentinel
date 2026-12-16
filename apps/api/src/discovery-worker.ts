@@ -1,4 +1,5 @@
 import { Worker } from "bullmq";
+import { setTimeout as delay } from "node:timers/promises";
 import { Redis } from "ioredis";
 import { config, getChainRpcUrl } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
@@ -37,6 +38,9 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
     const found = await discoverBlockDeployments((method,params)=>rpc.call(method,params),block);
     if (found.traceSupported) supported++; else unsupported++;
     deployments.push(...found.deployments);
+    if (block < chunkEnd && config.DISCOVERY_BLOCK_DELAY_MS > 0) {
+      await delay(config.DISCOVERY_BLOCK_DELAY_MS);
+    }
   }
 
   const client = await db.connect();
