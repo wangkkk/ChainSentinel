@@ -21,6 +21,11 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
   const url = getChainRpcUrl(chain);
   if (!url) throw new Error(`RPC URL is not configured for ${chain}`);
   const rpc = new RpcClient(url);
+  const expectedChainId = { ethereum: 1n, bsc: 56n, base: 8453n }[chain];
+  const actualChainId = BigInt(await rpc.call<string>("eth_chainId", []));
+  if (actualChainId !== expectedChainId) {
+    throw new Error("RPC chain ID mismatch for " + chain + ": expected " + expectedChainId + ", received " + actualChainId);
+  }
   const start = BigInt(record.next_block);
   const end = BigInt(record.end_block);
   const chunkEnd = start + BigInt(record.chunk_size) - 1n > end ? end : start + BigInt(record.chunk_size) - 1n;
@@ -55,7 +60,11 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
     }
     const traceStatus = supported && unsupported ? "partial" : unsupported ? "unsupported" : "supported";
     await client.query(
-      `UPDATE discovery_jobs SET next_block=$2,trace_status=$3,last_error=NULL,updated_at=NOW(),
+      `UPDATE discovery_jobs SET next_block=$2,
+       trace_status=CASE WHEN trace_status='partial' OR (trace_status='supported' AND $3='unsupported')
+         OR (trace_status='unsupported' AND $3='supported') THEN 'partial'
+         WHEN trace_status='unknown' THEN $3 ELSE trace_status END,
+       last_error=NULL,updated_at=NOW(),
        status=CASE WHEN $2::bigint>end_block THEN 'completed' ELSE 'running' END,
        finished_at=CASE WHEN $2::bigint>end_block THEN NOW() ELSE NULL END WHERE id=$1`,
       [job.data.jobId,next.toString(),traceStatus]
