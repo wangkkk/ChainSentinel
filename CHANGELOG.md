@@ -2,17 +2,15 @@
 
 ## Unreleased
 
-- 新增 BullMQ 异步 XLSX 导出任务、状态查询、受权限保护的下载和过期文件清理。
+- 新增 BullMQ 异步 XLSX 导出任务、状态查询、按用户授权下载、24 小时过期和定期文件清理。
+- 增加 PostgreSQL 持久化登录防爆破，按邮箱和来源 IP 限制失败次数。
+- 增加 TOTP MFA、加密密钥保护、一次性恢复码和可配置邮箱验证。
+- 增加管理员手动触发的 Resend 邮件与 Telegram 通知，CI 使用 Mock，不会发送真实消息。
+- 增加 Foundry 单元测试和 Echidna 属性模糊测试的隔离 Runner、异步任务和资源限制。
+- 增加多 RPC 节点轮询、故障退避、链 ID 校验、节点级请求限速和方法能力缓存。
+- 增加 Oracle Cloud 部署指南、Caddy TLS 配置、健康检查以及 PostgreSQL/Redis/导出文件备份恢复脚本。
+- 新增项目级持续开发 Skill，明确 develop-only 规则、验收流程和本轮排除范围。
 
-
-## Unreleased
-
-- 增加 PostgreSQL 持久化登录失败计数，按邮箱和来源 IP 限制暴力尝试；默认 15 分钟邮箱最多 10 次、IP 最多 40 次。等待当前 CI 的 E2E 验证。
-- 修正 Docker Compose E2E 客户端：通过环境变量携带服务级 API Token，验证脚本不再因认证开启而误报 401。
-- 新增项目级持续开发 Skill，记录开发分支规则、验收标准、未完成任务和明确排除范围。
-
-
-项目重要变更记录。
 
 ## 未发布 - 2026-12-16
 
