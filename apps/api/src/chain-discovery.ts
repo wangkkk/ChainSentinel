@@ -24,6 +24,8 @@ interface ProviderState {
   nextAllowedAt: number;
   cooldownUntil: number;
   failures: number;
+  queue: Promise<void>;
+  unsupportedMethods: Set<string>;
 }
 
 class RpcTransportError extends Error {
@@ -48,7 +50,22 @@ export class RpcClient {
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         throw new Error("RPC URL must use HTTP or HTTPS");
       }
-      this.providers.set(url, { nextAllowedAt: 0, cooldownUntil: 0, failures: 0 });
+      this.providers.set(url, { nextAllowedAt: 0, cooldownUntil: 0, failures: 0, queue: Promise.resolve(), unsupportedMethods: new Set() });
+    }
+  }
+
+  private async requestWithLimit(state: ProviderState, url: string, init: RequestInit): Promise<Response> {
+    let release!: () => void;
+    const previous = state.queue;
+    state.queue = new Promise<void>((resolve) => { release = resolve; });
+    await previous;
+    try {
+      const wait = state.nextAllowedAt - Date.now();
+      if (wait > 0) await delay(wait);
+      state.nextAllowedAt = Date.now() + config.RPC_MIN_INTERVAL_MS;
+      return await this.request(url, init);
+    } finally {
+      release();
     }
   }
 
@@ -64,21 +81,22 @@ export class RpcClient {
   async call<T>(method: string, params: unknown[]): Promise<T> {
     let lastError: unknown;
     let attempted = 0;
+    let unsupported = 0;
     const now = Date.now();
 
     for (let offset = 0; offset < this.urls.length; offset++) {
       const index = (this.nextProvider + offset) % this.urls.length;
       const url = this.urls[index];
       const state = this.providers.get(url)!;
+      if (state.unsupportedMethods.has(method)) {
+        unsupported++;
+        continue;
+      }
       if (state.cooldownUntil > now) continue;
       attempted++;
 
-      const wait = state.nextAllowedAt - Date.now();
-      if (wait > 0) await delay(wait);
-      state.nextAllowedAt = Date.now() + config.RPC_MIN_INTERVAL_MS;
-
       try {
-        const response = await this.request(url, {
+        const response = await this.requestWithLimit(state, url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
@@ -102,7 +120,10 @@ export class RpcClient {
           const error = new Error(payload.error.message ?? "JSON-RPC request failed");
           Object.assign(error, { code: payload.error.code });
           if (payload.error.code === -32601) {
-            // A trace method may be unsupported by one provider but available on another.
+            // Remember method support per endpoint; a missing trace API must not
+            // make us retry that endpoint on every block or disable its other methods.
+            state.unsupportedMethods.add(method);
+            unsupported++;
             lastError = error;
             continue;
           }
@@ -148,7 +169,10 @@ export class RpcClient {
       }
     }
 
-    if (attempted === 0) throw new Error("All RPC providers are cooling down; retry on the next poll");
+    if (attempted === 0) {
+      if (unsupported === this.urls.length) throw new Error("None of the configured RPC providers support " + method);
+      throw new Error("All RPC providers are cooling down; retry on the next poll");
+    }
     const detail = lastError instanceof Error ? lastError.message : String(lastError ?? "no provider returned a result");
     throw new Error("All configured RPC providers failed for " + method + ": " + detail);
   }
