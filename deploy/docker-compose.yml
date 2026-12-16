@@ -65,7 +65,10 @@ services:
     depends_on:
       api:
         condition: service_healthy
-      discovery-worker:
+      scanner:
+        condition: service_healthy
+    restart: unless-stopped
+  discovery-worker:
     image: node:22-alpine
     working_dir: /workspace
     volumes:
@@ -78,9 +81,6 @@ services:
       DISCOVERY_WORKER_CONCURRENCY: ${DISCOVERY_WORKER_CONCURRENCY:-1}
     depends_on:
       api:
-        condition: service_healthy
-    restart: unless-stopped
-  scanner:
         condition: service_healthy
     restart: unless-stopped
   scanner:
