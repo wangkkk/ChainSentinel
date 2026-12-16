@@ -94,3 +94,6 @@ Fuzz Worker 将任务转发给 Scanner，再由独立 `fuzz-runner` 容器执行
 生产部署步骤、OCI 网络安全清单、Caddy TLS 反向代理、备份/恢复和健康检查脚本见 [deploy/oracle-cloud/README.md](../deploy/oracle-cloud/README.md)。Compose 的 API/Web 端口已绑定到主机回环地址（127.0.0.1），应由宿主机 Caddy 对外提供 HTTPS；PostgreSQL、Redis 和扫描 Runner 不对公网发布端口。
 
 备份脚本 `scripts/backup-stack.sh` 同时备份 PostgreSQL、Redis 持久化目录和异步导出文件；恢复脚本 `scripts/restore-stack.sh` 要求显式设置 `CONFIRM_RESTORE=YES`。备份文件应加密后异地存储，`.env` 和 `AUTH_ENCRYPTION_KEY` 必须另行安全备份。
+
+
+异步导出文件由 Export Worker 每小时检查过期记录和共享卷文件，即使队列暂时没有新任务，也会清理到期导出文件。
