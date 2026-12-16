@@ -14,7 +14,8 @@
 | SCAN_QUEUE_NAME | contract-scans | BullMQ 队列名称 |
 | SCAN_WORKER_CONCURRENCY | 1 | 扫描 Worker 并发数，允许 1–8 |
 | DISCOVERY_QUEUE_NAME | contract-discovery | 历史发现队列名称 |
-| DISCOVERY_WORKER_CONCURRENCY | 1 | 历史发现 Worker 并发数，允许 1–4 |\n| DISCOVERY_BLOCK_DELAY_MS | 100 | 历史发现相邻区块间的等待时间，单位毫秒 |
+| DISCOVERY_WORKER_CONCURRENCY | 1 | 历史发现 Worker 并发数，允许 1–4 |
+| DISCOVERY_BLOCK_DELAY_MS | 100 | 历史发现相邻区块间的等待时间，单位毫秒 |
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
 | BASE_RPC_URL | 空 | Base RPC 地址 |
