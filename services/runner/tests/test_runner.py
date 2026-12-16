@@ -75,3 +75,17 @@ def test_invalid_slither_json_is_reported_as_failed(monkeypatch):
     assert result["status"] == "failed"
     assert result["engines"][0]["status"] == "failed"
     assert result["engines"][0]["error"]
+
+
+def test_slither_compile_error_json_is_reported_as_failed(monkeypatch):
+    monkeypatch.setattr(
+        runner.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args[0], 0, '{"success": false, "error": "solc not found", "results": {"detectors": []}}', ""
+        ),
+    )
+    result = runner.run_slither(RunRequest(**payload()))
+    assert result["status"] == "failed"
+    assert result["engines"][0]["status"] == "failed"
+    assert "solc not found" in result["engines"][0]["error"]

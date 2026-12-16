@@ -61,7 +61,7 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --cap-drop ALL --security-opt no-new-privileges \
             --memory 2g --cpus 1 --pids-limit 128 \
-            -v "$PWD/services/runner/smoke_test.py:/opt/smoke_test.py:ro" \
+            -v "$PWD/services/runner/runner_integration_check.py:/opt/smoke_test.py:ro" \
             --entrypoint python chainsentinel-runner:test /opt/smoke_test.py
       - name: Validate Docker Compose configuration
         run: |

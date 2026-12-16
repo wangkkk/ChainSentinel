@@ -184,6 +184,12 @@ def run_slither(request: RunRequest):
                     "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
                                  "findings": [], "error": detail}]}
 
+        if parsed.get("success") is not True:
+            detail = str(parsed.get("error") or process.stderr or "Solidity compilation or analysis failed")[-3000:]
+            return {"status": "failed", "message": "Slither 编译或分析未成功，扫描未完成。",
+                    "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
+                                 "findings": [], "error": detail}]}
+
         findings = _parse_findings(parsed, root)
         if process.returncode not in (0, 1):
             error = (process.stderr or "Slither execution failed")[-3000:]
