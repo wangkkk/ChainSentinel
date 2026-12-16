@@ -18,7 +18,7 @@ Returns the initial chain catalogue. Entries are metadata only; chain ingestion 
 
 `POST /api/v1/scans`
 
-The caller must provide source code explicitly. Explorer-based source acquisition is not implemented.
+The caller must provide source code explicitly. Explorer-based source acquisition is not implemented. A submitted bundle is stored as operator-provided source and is not marked as explorer-verified.
 
 Request:
 
