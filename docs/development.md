@@ -72,3 +72,8 @@ python scripts/scan-e2e.py
 ```
 
 脚本通过 API 提交一份仅用于测试的重入漏洞样例，轮询任务状态，再通过 findings API 检查漏洞是否已写入 PostgreSQL 并能正常返回。该流程已在 GitHub Actions 的完整 Docker Compose 环境中验证通过。测试结束后可执行 `docker compose -f deploy/docker-compose.yml down -v` 清理容器和测试数据；注意该命令会删除 Compose 数据卷。
+
+
+## 异步 Excel 导出
+
+Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXPORTS_DIR` 挂载到同一个持久化卷。生产部署若使用多主机，必须将该目录替换为双方可访问的共享持久化存储，或后续接入对象存储。导出文件默认 24 小时后过期；Worker 在后续任务执行时清理过期文件。环境变量见 `.env.example`。
