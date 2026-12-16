@@ -58,7 +58,7 @@ Use the actual repository and `docs/feature-status.md` as the source of truth. E
    - Queue-backed export jobs, persisted job metadata, bounded worker memory, download endpoint, expiry/cleanup, and access control (implemented; confirm current CI).
    - Preserve existing synchronous export for small result sets if appropriate.
 4. **Foundry and Echidna fuzzing**
-   - Isolated runners, CPU/memory/time/process limits, deterministic test fixtures, explicit property harnesses, and no mainnet transactions (runner/API/worker integration implemented; confirm CI).
+   - Isolated runners, CPU/memory/time/process limits, deterministic test fixtures, explicit property harnesses, no mainnet transactions, and multi-RPC failover with adaptive per-provider throttling (implementation in place; confirm latest CI).
    - Findings must be traceable and normalized without claiming fuzzing proves safety.
 5. **Production deployment and disaster recovery**
    - Oracle Cloud deployment guide/configuration, consistent backups, restore rehearsal, and health checks (scripts and docs implemented; real OCI provisioning/soak tests remain external prerequisites; do not provision paid infrastructure without explicit authorization).
