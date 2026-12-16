@@ -46,7 +46,7 @@
 Foundry / Echidna 深度测试通过独立 Fuzz Worker 和 Fuzz Runner 执行，不与静态分析容器共享运行环境。
 ```
 
-Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。当前两个引擎均固定使用 Solidity 0.8.30；版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
+Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。Slither/自定义 AST 规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.30，并按源码元数据切换；Wake、Mythril、Foundry/Echidna 当前仍固定使用 0.8.30。版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
 
 ## 当前功能
 
