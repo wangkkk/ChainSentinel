@@ -57,7 +57,7 @@ const worker = new Worker<ScanJob>(
           files,
           compiler_version: task.source_bundle.compilerVersion ?? null
         }),
-        signal: AbortSignal.timeout(160_000)
+        signal: AbortSignal.timeout(320_000)
       });
       if (!response.ok) throw new Error(`Scanner returned HTTP ${response.status}`);
 
