@@ -57,6 +57,9 @@ jobs:
         run: python -m pytest -q
       - name: Validate Python syntax
         run: python -m compileall -q services/scanner/app services/runner/app services/wake-runner/app services/mythril-runner/app
+      - name: Validate operational shell scripts
+        run: bash -n scripts/backup-stack.sh scripts/restore-stack.sh scripts/health-check.sh scripts/backup-restore-e2e.sh
+
       - name: Build isolated Wake runner image
         run: docker build -t chainsentinel-wake-runner:test services/wake-runner
       - name: Build isolated Mythril runner image and run its tests
