@@ -10,6 +10,7 @@ const schema = z.object({
   BOOTSTRAP_ADMIN_EMAIL: z.string().default(""),
   BOOTSTRAP_ADMIN_PASSWORD: z.string().default(""),
   AUTH_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
+  AUTH_ENCRYPTION_KEY: z.string().default(""),
   AUTH_LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(100).default(10),
   AUTH_LOGIN_IP_MAX_ATTEMPTS: z.coerce.number().int().min(5).max(500).default(40),
   AUTH_LOGIN_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
@@ -50,6 +51,9 @@ export const config = schema.superRefine((value, context) => {
   }
   if (value.BOOTSTRAP_ADMIN_EMAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.BOOTSTRAP_ADMIN_EMAIL)) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_EMAIL"], message: "Bootstrap admin email is invalid" });
+  }
+  if (value.AUTH_ENCRYPTION_KEY && Buffer.from(value.AUTH_ENCRYPTION_KEY,"base64").length !== 32) {
+    context.addIssue({ code:"custom",path:["AUTH_ENCRYPTION_KEY"],message:"AUTH_ENCRYPTION_KEY must be a base64-encoded 32-byte key" });
   }
   if (value.NODE_ENV === "production" && value.BOOTSTRAP_ADMIN_PASSWORD && value.BOOTSTRAP_ADMIN_PASSWORD.length < 16) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_PASSWORD"], message: "Bootstrap admin password must contain at least 16 characters" });
