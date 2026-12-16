@@ -35,6 +35,8 @@ const schema = z.object({
   TELEGRAM_DEFAULT_CHAT_ID: z.string().default(""),
   DISCOVERY_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   DISCOVERY_BLOCK_DELAY_MS: z.coerce.number().int().min(0).max(10000).default(100),
+  RPC_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(5000).default(100),
+  RPC_FAILOVER_COOLDOWN_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
   LIVE_MONITOR_ENABLED: z.enum(["true","false"]).default("true").transform(value => value === "true"),
   LIVE_MONITOR_POLL_INTERVAL_MS: z.coerce.number().int().min(3000).max(300000).default(15000),
   LIVE_MONITOR_CONFIRMATIONS: z.coerce.number().int().min(0).max(10000).default(12),
@@ -47,7 +49,10 @@ const schema = z.object({
   SOURCE_FETCH_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
   ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
-  BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())
+  BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  ETHEREUM_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  BSC_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  BASE_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url()))
 });
 
 export const config = schema.superRefine((value, context) => {
@@ -71,6 +76,17 @@ export const config = schema.superRefine((value, context) => {
   }
 }).parse(process.env);
 
-export function getChainRpcUrl(chain: "ethereum" | "bsc" | "base"): string | undefined {
-  return { ethereum: config.ETHEREUM_RPC_URL, bsc: config.BSC_RPC_URL, base: config.BASE_RPC_URL }[chain];
+export type SupportedChain = "ethereum" | "bsc" | "base";
+
+export function getChainRpcUrls(chain: SupportedChain): string[] {
+  const configured = {
+    ethereum: [...config.ETHEREUM_RPC_URLS, config.ETHEREUM_RPC_URL],
+    bsc: [...config.BSC_RPC_URLS, config.BSC_RPC_URL],
+    base: [...config.BASE_RPC_URLS, config.BASE_RPC_URL]
+  }[chain];
+  return [...new Set(configured.filter((url): url is string => Boolean(url)))];
+}
+
+export function getChainRpcUrl(chain: SupportedChain): string | undefined {
+  return getChainRpcUrls(chain)[0];
 }
