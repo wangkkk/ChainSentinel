@@ -1,0 +1,1 @@
+{"name":"chainsentinel","version":"0.1.0","private":true,"packageManager":"pnpm@9.15.5","engines":{"node":">=22"},"scripts":{"dev:api":"pnpm --filter @chainsentinel/api dev","build":"pnpm -r --if-present build","typecheck":"pnpm -r --if-present typecheck","test":"pnpm -r --if-present test"}}
