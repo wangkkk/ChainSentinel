@@ -1,0 +1,229 @@
+import json
+import os
+import re
+import resource
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+app = FastAPI(title="ChainSentinel Foundry and Echidna Runner", version="0.1.0")
+SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+
+
+class SourceFile(BaseModel):
+    path: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=512_000)
+
+    @field_validator("path")
+    @classmethod
+    def safe_path(cls, value: str) -> str:
+        normalized = value.replace("\\", "/")
+        parts = normalized.split("/")
+        if normalized.startswith("/") or (parts and ":" in parts[0]) or any(
+            part in ("", ".", "..") for part in parts
+        ) or "\x00" in normalized:
+            raise ValueError("source path must be a clean relative path")
+        if normalized.lower() == "foundry.toml" or normalized.lower() == "echidna.yaml":
+            raise ValueError("runner configuration files are managed by ChainSentinel")
+        return normalized
+
+
+class FuzzRequest(BaseModel):
+    chain: Literal["ethereum", "bsc", "base"]
+    address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
+    contract_name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")
+    compiler_version: str = Field(default="0.8.30", max_length=80)
+    files: list[SourceFile] = Field(min_length=1, max_length=100)
+    test_limit: int = Field(default=10000, ge=100, le=100000)
+    seq_len: int = Field(default=50, ge=1, le=100)
+    timeout_seconds: int = Field(default=60, ge=10, le=180)
+
+    @model_validator(mode="after")
+    def validate_bundle(self):
+        if sum(len(item.content.encode("utf-8")) for item in self.files) > 2 * 1024 * 1024:
+            raise ValueError("source bundle exceeds 2 MiB")
+        if len({item.path for item in self.files}) != len(self.files):
+            raise ValueError("duplicate source paths")
+        if not any(item.path.lower().endswith(".sol") for item in self.files):
+            raise ValueError("no Solidity source file found")
+        if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", self.compiler_version):
+            raise ValueError("only Solidity 0.8.30 is installed in this runner")
+        return self
+
+
+def _limits(cpu_seconds: int):
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 2))
+    resource.setrlimit(resource.RLIMIT_AS, (1536 * 1024 * 1024, 1536 * 1024 * 1024))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT_BYTES, MAX_OUTPUT_BYTES))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
+    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+
+
+def _run(command: list[str], root: Path, timeout: int) -> tuple[int, str, str, int]:
+    started = time.monotonic()
+    env = {
+        "PATH": os.environ.get("PATH", "/opt/fuzz-venv/bin:/usr/local/bin:/usr/bin:/bin"),
+        "HOME": "/home/fuzz",
+        "TMPDIR": "/tmp",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "FOUNDRY_OFFLINE": "true",
+        "FOUNDRY_DISABLE_NIGHTLY_WARNING": "1",
+        "PYTHONNOUSERSITE": "1",
+    }
+    try:
+        result = subprocess.run(
+            command, cwd=root, capture_output=True, text=True, timeout=timeout,
+            check=False, preexec_fn=lambda: _limits(timeout + 2), env=env
+        )
+        stdout = result.stdout[-MAX_OUTPUT_BYTES:]
+        stderr = result.stderr[-MAX_OUTPUT_BYTES:]
+        return result.returncode, stdout, stderr, int((time.monotonic() - started) * 1000)
+    except subprocess.TimeoutExpired as error:
+        stdout = error.stdout.decode("utf-8", errors="replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        stderr = error.stderr.decode("utf-8", errors="replace") if isinstance(error.stderr, bytes) else (error.stderr or "")
+        return 124, stdout[-MAX_OUTPUT_BYTES:], (stderr + "\nrunner_timeout")[-MAX_OUTPUT_BYTES:], int((time.monotonic() - started) * 1000)
+
+
+def _json_output(stdout: str):
+    try:
+        return json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+
+
+def _foundry_findings(payload: dict) -> list[dict]:
+    findings = []
+    for suite_name, suite in (payload.get("test_results") or {}).items():
+        for test_name, result in (suite.get("tests") or {}).items():
+            if result.get("status") not in ("Success", "success", "passed"):
+                findings.append({
+                    "engine": "foundry", "ruleId": "foundry-test-failure",
+                    "title": "Foundry test failed: " + test_name,
+                    "description": str(result.get("reason") or result.get("error") or "Foundry test did not pass")[:4000],
+                    "severity": "high", "confidence": "high",
+                    "file": suite_name, "line": None, "evidence": result
+                })
+    return findings
+
+
+def _echidna_findings(payload: dict) -> list[dict]:
+    findings = []
+    for item in payload.get("tests", []):
+        if item.get("status") in ("solved", "error"):
+            findings.append({
+                "engine": "echidna", "ruleId": "echidna-property-failed",
+                "title": "Echidna property failed: " + str(item.get("name", "unknown")),
+                "description": str(item.get("error") or "A user-defined invariant was falsified.")[:4000],
+                "severity": "high", "confidence": "high",
+                "file": None, "line": None, "evidence": item
+            })
+    return findings
+
+
+@app.get("/health")
+def health():
+    binaries = {name: shutil.which(name) for name in ("forge", "echidna", "solc")}
+    ready = all(binaries.values())
+    return {"status": "ok" if ready else "degraded", "service": "fuzz-runner",
+            "supported_solc": SUPPORTED_SOLC, "binaries": binaries}
+
+
+@app.post("/api/v1/run")
+def run_fuzz(request: FuzzRequest):
+    forge = shutil.which("forge")
+    echidna = shutil.which("echidna")
+    solc = shutil.which("solc")
+    if not forge or not echidna or not solc:
+        return {"status": "blocked", "message": "Foundry, Echidna or the pinned solc compiler is unavailable.",
+                "engines": []}
+
+    with tempfile.TemporaryDirectory(prefix="chainsentinel-fuzz-", dir="/tmp/fuzz-work") as temporary:
+        root = Path(temporary).resolve()
+        for item in request.files:
+            target = (root / item.path).resolve()
+            if not target.is_relative_to(root):
+                return {"status": "blocked", "message": "Source path escaped the isolated workspace.", "engines": []}
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(item.content, encoding="utf-8")
+
+        # Always replace project configuration so uploaded files cannot enable FFI,
+        # network access, external filesystem access, or unbounded test settings.
+        (root / "foundry.toml").write_text(
+            '[profile.default]\nsrc = "src"\ntest = "test"\nout = "out"\ncache_path = "cache"\n'
+            'libs = []\nsolc = "' + SUPPORTED_SOLC + '"\nauto_detect_solc = false\noffline = true\n'
+            'ffi = false\nfs_permissions = []\nfuzz.runs = 256\ninvariant.runs = 128\ninvariant.depth = 32\n',
+            encoding="utf-8"
+        )
+        (root / "echidna.yaml").write_text(
+            'testMode: "property"\ntestLimit: ' + str(request.test_limit) +
+            '\nseqLen: ' + str(request.seq_len) +
+            '\nshrinkLimit: 1000\nstopOnFail: true\nworkers: 1\ncoverage: false\n'
+            'allowFFI: false\nformat: "json"\nquiet: true\ntimeout: ' + str(request.timeout_seconds) + '\n',
+            encoding="utf-8"
+        )
+
+        has_foundry_tests = any(
+            item.path.lower().startswith("test/") and item.path.lower().endswith((".sol", ".t.sol"))
+            for item in request.files
+        )
+        has_echidna_property = any(
+            re.search(r"function\s+echidna_[A-Za-z0-9_]*\s*\(", item.content)
+            for item in request.files if item.path.lower().endswith(".sol")
+        )
+        engines = []
+        findings = []
+        errors = []
+
+        if has_foundry_tests:
+            code, stdout, stderr, duration = _run(
+                [forge, "test", "--root", str(root), "--use", solc, "--offline", "--json", "--threads", "1"],
+                root, request.timeout_seconds
+            )
+            parsed = _json_output(stdout)
+            if parsed is None:
+                engines.append({"engine": "foundry", "status": "failed", "duration_ms": duration,
+                                "findings": [], "error": (stderr or stdout or "Foundry returned invalid JSON")[-3000:]})
+                errors.append("foundry_output_invalid")
+            else:
+                current = _foundry_findings(parsed)
+                findings.extend(current)
+                engines.append({"engine": "foundry", "status": "completed", "duration_ms": duration,
+                                "findings": current, "summary": parsed, "exit_code": code})
+        else:
+            engines.append({"engine": "foundry", "status": "skipped", "duration_ms": 0,
+                            "findings": [], "error": "No Foundry test files were supplied under test/."})
+
+        if has_echidna_property:
+            code, stdout, stderr, duration = _run(
+                [echidna, ".", "--contract", request.contract_name, "--config", str(root / "echidna.yaml")],
+                root, request.timeout_seconds + 15
+            )
+            parsed = _json_output(stdout)
+            if parsed is None:
+                engines.append({"engine": "echidna", "status": "failed", "duration_ms": duration,
+                                "findings": [], "error": (stderr or stdout or "Echidna returned invalid JSON")[-3000:]})
+                errors.append("echidna_output_invalid")
+            else:
+                current = _echidna_findings(parsed)
+                findings.extend(current)
+                engines.append({"engine": "echidna", "status": "completed", "duration_ms": duration,
+                                "findings": current, "summary": parsed, "exit_code": code})
+        else:
+            engines.append({"engine": "echidna", "status": "skipped", "duration_ms": 0,
+                            "findings": [], "error": "No echidna_ property function was supplied."})
+
+        completed = any(item["status"] == "completed" for item in engines)
+        status = "failed" if errors else "completed" if completed else "blocked"
+        return {
+            "status": status, "chain": request.chain, "address": request.address.lower(),
+            "contract_name": request.contract_name, "findings": findings, "engines": engines,
+            "message": "; ".join(errors) if errors else None
+        }
