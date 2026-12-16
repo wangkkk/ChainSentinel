@@ -170,7 +170,7 @@ app.get("/api/v1/stats", async () => {
       (SELECT COUNT(*)::int FROM scan_tasks) AS scans,
       (SELECT COUNT(*)::int FROM vulnerabilities) AS findings`),
     db.query("SELECT severity,COUNT(*)::int AS count FROM vulnerabilities GROUP BY severity ORDER BY severity"),
-    db.query(`SELECT c.chain_id,COUNT(DISTINCT c.id)::int AS contracts,
+    db.query(`SELECT c.chain_id,COUNT(DISTINCT ct.id)::int AS contracts,
       COUNT(DISTINCT cd.id)::int AS deployments
       FROM chains c LEFT JOIN contracts ct ON ct.chain_id=c.chain_id
       LEFT JOIN contract_deployments cd ON cd.contract_id=ct.id
