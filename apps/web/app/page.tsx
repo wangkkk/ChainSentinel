@@ -411,7 +411,7 @@ export default function Home() {
             <strong>一次性恢复码（仅显示本次）</strong>
             <p>请离线保存。每个恢复码只能使用一次。</p>
             <div className="mono">{mfaRecoveryCodes.join(" · ")}</div>
-            <button className="button secondary" onClick={()=>void navigator.clipboard.writeText(mfaRecoveryCodes.join("\\n"))}>复制恢复码</button>
+            <button className="button secondary" onClick={()=>void navigator.clipboard.writeText(mfaRecoveryCodes.join("\n"))}>复制恢复码</button>
           </div>}
           {data.mfaStatus?.enabled && <form className="form-grid" onSubmit={disableMfa}>
             <label>当前密码<input type="password" required value={mfaDisablePassword} onChange={e=>setMfaDisablePassword(e.target.value)}/></label>
