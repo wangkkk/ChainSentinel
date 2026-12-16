@@ -106,5 +106,8 @@ assert(webCookie, `Next.js proxy did not become ready: ${webError instanceof Err
 const webMe = await (await request(webBase, "/api/v1/auth/me", { cookie: webCookie })).json();
 assert(webMe.data.authenticated === true && webMe.data.role === "admin",
   "Next.js proxy must forward session cookies and login responses");
+await expectStatus(await request(webBase, `/api/v1/users/${viewer.id}`, {
+  method: "PATCH", cookie: webCookie, body: { isActive: false }
+}), 200, "Next.js proxy must forward PATCH requests");
 
 console.log("Authentication E2E passed: login, RBAC, account lifecycle, password rotation, audit log and web proxy.");
