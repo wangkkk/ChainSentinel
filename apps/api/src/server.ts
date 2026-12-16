@@ -1,4 +1,4 @@
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
 import { config, getChainRpcUrl } from "./config.js";
@@ -54,7 +54,7 @@ app.post("/api/v1/auth/login", async (request, reply) => {
       .code(429).send({ error: "login_rate_limited", message: "Too many failed login attempts. Try again later." });
   }
   const result = await db.query(
-    "SELECT id,email,password_hash,role,is_active,totp_secret,totp_enabled_at FROM users WHERE email=$1",
+    "SELECT id,email,password_hash,role,is_active,email_verified_at,totp_secret,totp_enabled_at FROM users WHERE email=$1",
     [email]
   );
   const account = result.rows[0];
@@ -79,6 +79,9 @@ app.post("/api/v1/auth/login", async (request, reply) => {
         mfaValid = Boolean(consumed.rowCount);
       }
     }
+  }
+  if (passwordValid && config.EMAIL_VERIFICATION_REQUIRED && !account.email_verified_at) {
+    return reply.code(403).send({ error:"email_verification_required",message:"Verify your email address before signing in." });
   }
   if (!passwordValid || !mfaValid) {
     await db.query(
@@ -328,7 +331,7 @@ app.get("/api/v1/audit-logs", async (request, reply) => {
 
 app.get("/api/v1/users", async () => {
   const result = await db.query(
-    "SELECT id,email,role,is_active,last_login_at,created_at,updated_at FROM users ORDER BY created_at,id"
+    "SELECT id,email,role,is_active,email_verified_at,last_login_at,created_at,updated_at FROM users ORDER BY created_at,id"
   );
   return { data: result.rows };
 });
@@ -1176,7 +1179,7 @@ if (config.BOOTSTRAP_ADMIN_EMAIL && config.BOOTSTRAP_ADMIN_PASSWORD) {
   if (existing.rows[0].count === 0) {
     const passwordHash = await hashPassword(config.BOOTSTRAP_ADMIN_PASSWORD);
     await db.query(
-      "INSERT INTO users(email,password_hash,role) VALUES($1,$2,'admin') ON CONFLICT(email) DO NOTHING",
+      "INSERT INTO users(email,password_hash,role,email_verified_at) VALUES($1,$2,'admin',NOW()) ON CONFLICT(email) DO NOTHING",
       [config.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase(),passwordHash]
     );
     app.log.info("Bootstrap administrator created");
