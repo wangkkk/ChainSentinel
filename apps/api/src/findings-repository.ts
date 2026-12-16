@@ -13,7 +13,8 @@ export async function persistEngineResults(
     sourceHash: string;
     engines: EngineResult[];
   }
-): Promise<void> {
+): Promise<Finding[]> {
+  const newFindings: Finding[] = [];
   for (const engine of input.engines) {
     const result = await client.query(
       `INSERT INTO scan_results(task_id, engine, engine_version, status, duration_ms, raw_output)
@@ -66,12 +67,13 @@ export async function persistEngineResults(
              contract_version_id = EXCLUDED.contract_version_id,
              source_path = EXCLUDED.source_path,
              source_line = EXCLUDED.source_line
-           RETURNING id`,
+           RETURNING id, (xmax = 0) AS inserted`,
           [input.contractId, input.contractVersionId, finding.fingerprint, finding.title,
             finding.description, finding.category, finding.severity, finding.confidence,
             finding.file, finding.line]
         );
         vulnerabilityId = inserted.rows[0].id as number;
+        if (inserted.rows[0].inserted) newFindings.push(finding);
       }
       await client.query(
         `INSERT INTO vulnerability_evidence
@@ -84,4 +86,5 @@ export async function persistEngineResults(
       );
     }
   }
+  return newFindings;
 }
