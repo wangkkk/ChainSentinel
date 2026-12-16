@@ -145,7 +145,7 @@ def run_fuzz(request: FuzzRequest):
         return {"status": "blocked", "message": "Foundry, Echidna or the pinned solc compiler is unavailable.",
                 "engines": []}
 
-    with tempfile.TemporaryDirectory(prefix="chainsentinel-fuzz-", dir="/tmp/fuzz-work") as temporary:
+    with tempfile.TemporaryDirectory(prefix="chainsentinel-fuzz-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
         for item in request.files:
             target = (root / item.path).resolve()
@@ -227,3 +227,20 @@ def run_fuzz(request: FuzzRequest):
             "contract_name": request.contract_name, "findings": findings, "engines": engines,
             "message": "; ".join(errors) if errors else None
         }
+
+
+@app.get("/api/v1/engine")
+def engine():
+    versions = {}
+    for name in ("forge", "echidna", "solc"):
+        binary = shutil.which(name)
+        if not binary:
+            versions[name] = None
+            continue
+        try:
+            result = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=5, check=False)
+            versions[name] = (result.stdout or result.stderr).strip().splitlines()[0][:200]
+        except (OSError, subprocess.TimeoutExpired):
+            versions[name] = "unavailable"
+    return {"id": "foundry-echidna", "version": " / ".join(value for value in versions.values() if value),
+            "binaries": versions, "supported_solc": SUPPORTED_SOLC}
