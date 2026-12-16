@@ -14,6 +14,8 @@
 - `POST /api/v1/auth/mfa/setup`：生成 TOTP 密钥和 otpauth URI（需配置 `AUTH_ENCRYPTION_KEY`）。
 - `POST /api/v1/auth/mfa/enable`：验证 6 位动态口令并启用 MFA，一次性返回 10 个恢复码。
 - `POST /api/v1/auth/mfa/disable`：需当前密码和 TOTP/未使用恢复码才能停用 MFA。
+- `POST /api/v1/auth/email/verify`：使用邮件中的一次性令牌完成邮箱验证。
+- `POST /api/v1/users/{userId}/verification`：管理员重新发送验证邮件（需启用邮箱验证并配置 Resend）。
 
 启用 MFA 后登录必须提供 `totpCode`；可使用当前 TOTP 或一次性恢复码。恢复码只能使用一次。`AUTH_ENCRYPTION_KEY` 必须是 Base64 编码的 32 字节密钥，需稳定备份，丢失后无法解密已绑定的 MFA 密钥。
 - `GET /api/v1/users`：管理员列出用户。
@@ -26,7 +28,7 @@
 - `analyst`：读取数据、提交扫描、管理发现任务和自定义规则；不能管理用户或查看审计日志。
 - `viewer`：只读访问。
 
-初次部署可同时设置 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD`。仅当用户表为空时创建初始管理员；不会覆盖现有账号。生产环境 Bootstrap 密码至少 16 位。会话默认 12 小时，可通过 `AUTH_SESSION_TTL_HOURS` 调整（1–720 小时）。
+可通过 `EMAIL_VERIFICATION_REQUIRED=true` 强制新建账号先完成邮箱验证；此时必须配置 `RESEND_API_KEY`、`EMAIL_FROM` 和正确的 `WEB_BASE_URL`。验证令牌默认 24 小时过期，且只能使用一次。已有账号和 Bootstrap 管理员会被视为已验证。\n\n初次部署可同时设置 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD`。仅当用户表为空时创建初始管理员；不会覆盖现有账号。生产环境 Bootstrap 密码至少 16 位。会话默认 12 小时，可通过 `AUTH_SESSION_TTL_HOURS` 调整（1–720 小时）。
 
 ## 管理后台
 
