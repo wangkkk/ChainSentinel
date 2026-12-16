@@ -69,6 +69,12 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(true);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [loginTotpCode, setLoginTotpCode] = useState("");
+  const [mfaSetup, setMfaSetup] = useState<Json | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
+  const [mfaDisablePassword, setMfaDisablePassword] = useState("");
+  const [mfaDisableCode, setMfaDisableCode] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState("analyst");
@@ -98,7 +104,8 @@ export default function Home() {
       } else if (tab === "audit") {
         result = await api("/api/v1/audit-logs?page=1&pageSize=100");
       } else if (tab === "account") {
-        result = {};
+        const mfa = await api("/api/v1/auth/mfa/status");
+        result = { mfaStatus: mfa.data };
       } else {
         result = await api("/api/v1/custom-rules");
       }
@@ -125,10 +132,10 @@ export default function Home() {
     try {
       const result = await api("/api/v1/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email: loginEmail, password: loginPassword })
+        body: JSON.stringify({ email: loginEmail, password: loginPassword, ...(loginTotpCode ? { totpCode: loginTotpCode } : {}) })
       });
       setAuth({ ...result.data, authenticated: true });
-      setLoginPassword("");
+      setLoginPassword(""); setLoginTotpCode("");
       setActive("overview");
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
@@ -146,6 +153,40 @@ export default function Home() {
       })});
       setCurrentPassword(""); setNextPassword("");
       setError("密码已更新，其他登录会话已撤销。");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function startMfaSetup() {
+    try {
+      const result = await api("/api/v1/auth/mfa/setup", { method: "POST", body: "{}" });
+      setMfaSetup(result.data);
+      setMfaCode("");
+      setMfaRecoveryCodes([]);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function enableMfa(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const result = await api("/api/v1/auth/mfa/enable", {
+        method: "POST", body: JSON.stringify({ code: mfaCode })
+      });
+      setMfaRecoveryCodes(result.data.recoveryCodes ?? []);
+      setMfaSetup(null); setMfaCode("");
+      await load("account");
+      setError("双重验证已启用。请立即保存下方恢复码，它们只显示这一次。");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function disableMfa(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/api/v1/auth/mfa/disable", {
+        method: "POST", body: JSON.stringify({ currentPassword: mfaDisablePassword, code: mfaDisableCode })
+      });
+      setMfaDisablePassword(""); setMfaDisableCode(""); setMfaRecoveryCodes([]);
+      await load("account");
+      setError("双重验证已关闭。");
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
@@ -246,6 +287,7 @@ export default function Home() {
       {error && <div className="notice" role="alert">{error}</div>}
       <label>邮箱<input type="email" autoComplete="username" required value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label>
       <label>密码<input type="password" autoComplete="current-password" required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)}/></label>
+      <label>动态验证码 / 恢复码（启用双重验证时填写）<input inputMode="numeric" autoComplete="one-time-code" value={loginTotpCode} onChange={e=>setLoginTotpCode(e.target.value)}/></label>
       <button className="button primary" type="submit">登录</button>
     </form>
   </div>;
@@ -343,6 +385,31 @@ export default function Home() {
             <label>新密码<input type="password" autoComplete="new-password" minLength={12} required value={nextPassword} onChange={e=>setNextPassword(e.target.value)}/></label>
             <div className="align-end"><button className="button primary">更新密码</button></div>
           </form>
+        </div>
+        <div className="panel form-panel">
+          <PanelTitle title="双重验证（TOTP）" sub="兼容 Google Authenticator、Microsoft Authenticator 等 TOTP 应用；恢复码仅显示一次"/>
+          <p>当前状态：<Status value={data.mfaStatus?.enabled ? "enabled" : "disabled"}/></p>
+          {!data.mfaStatus?.enabled && !mfaSetup && <button className="button primary" onClick={()=>void startMfaSetup()}>设置双重验证</button>}
+          {mfaSetup && <div className="form-grid">
+            <p>在认证器应用中手动添加以下密钥，或复制 otpauth URI：</p>
+            <p className="mono">密钥：{mfaSetup.secret}</p>
+            <p className="mono">URI：{mfaSetup.otpauthUri}</p>
+            <form className="form-grid" onSubmit={enableMfa}>
+              <label>认证器中的 6 位验证码<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={mfaCode} onChange={e=>setMfaCode(e.target.value)}/></label>
+              <div className="align-end"><button className="button primary">验证并启用</button></div>
+            </form>
+          </div>}
+          {mfaRecoveryCodes.length > 0 && <div className="notice">
+            <strong>一次性恢复码（仅显示本次）</strong>
+            <p>请离线保存。每个恢复码只能使用一次。</p>
+            <div className="mono">{mfaRecoveryCodes.join(" · ")}</div>
+            <button className="button secondary" onClick={()=>void navigator.clipboard.writeText(mfaRecoveryCodes.join("\\n"))}>复制恢复码</button>
+          </div>}
+          {data.mfaStatus?.enabled && <form className="form-grid" onSubmit={disableMfa}>
+            <label>当前密码<input type="password" required value={mfaDisablePassword} onChange={e=>setMfaDisablePassword(e.target.value)}/></label>
+            <label>动态验证码或未使用的恢复码<input required value={mfaDisableCode} onChange={e=>setMfaDisableCode(e.target.value)}/></label>
+            <div className="align-end"><button className="button secondary">关闭双重验证</button></div>
+          </form>}
         </div>
       </div>}
     </main>
