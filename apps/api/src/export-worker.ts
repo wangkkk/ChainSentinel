@@ -23,6 +23,12 @@ async function cleanupExpired(): Promise<void> {
   }
 }
 
+void cleanupExpired().catch((error) => console.error("Export retention cleanup failed", error));
+const cleanupTimer = setInterval(() => {
+  void cleanupExpired().catch((error) => console.error("Export retention cleanup failed", error));
+}, 60 * 60 * 1000);
+cleanupTimer.unref();
+
 const worker = new Worker<ExportJob>(config.EXPORT_QUEUE_NAME, async (job) => {
   const { exportId } = job.data;
   const current = await db.query("SELECT chain_id,status,expires_at FROM export_jobs WHERE id=$1",[exportId]);
@@ -52,6 +58,7 @@ const worker = new Worker<ExportJob>(config.EXPORT_QUEUE_NAME, async (job) => {
 worker.on("completed",(job)=>console.info("Export job completed",job.id));
 worker.on("failed",(job,error)=>console.error("Export job failed",job?.id,error.message));
 async function shutdown(): Promise<void> {
+  clearInterval(cleanupTimer);
   await worker.close();
   await connection.quit();
   await closeDatabase();
