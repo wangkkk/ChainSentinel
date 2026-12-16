@@ -9,6 +9,20 @@ on:
 jobs:
   api:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: chainsentinel_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chainsentinel_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,7 +34,9 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @chainsentinel/api typecheck
       - run: pnpm --filter @chainsentinel/api build
-      - name: Run API unit tests
+      - name: Run API unit and PostgreSQL integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chainsentinel_test
         run: pnpm --filter @chainsentinel/api test
       - uses: actions/setup-python@v6
         with:
@@ -36,3 +52,13 @@ jobs:
         run: |
           cp .env.example .env
           docker compose -f deploy/docker-compose.yml config --quiet
+
+  chain-readonly-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check read-only RPC access to supported mainnets
+        run: node scripts/chain-smoke.mjs

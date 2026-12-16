@@ -49,7 +49,23 @@ export async function persistEngineResults(
              (contract_id, contract_version_id, fingerprint, title, description, category,
               severity, confidence, source_path, source_line)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-           ON CONFLICT (contract_id, fingerprint) DO UPDATE SET last_detected_at = NOW()
+           ON CONFLICT (contract_id, fingerprint) DO UPDATE SET
+             severity = CASE
+               WHEN (CASE EXCLUDED.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3
+                     WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) >
+                    (CASE vulnerabilities.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3
+                     WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END)
+               THEN EXCLUDED.severity ELSE vulnerabilities.severity END,
+             confidence = CASE
+               WHEN (CASE EXCLUDED.confidence WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END) >
+                    (CASE vulnerabilities.confidence WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END)
+               THEN EXCLUDED.confidence ELSE vulnerabilities.confidence END,
+             last_detected_at = NOW(),
+             title = EXCLUDED.title,
+             description = EXCLUDED.description,
+             contract_version_id = EXCLUDED.contract_version_id,
+             source_path = EXCLUDED.source_path,
+             source_line = EXCLUDED.source_line
            RETURNING id`,
           [input.contractId, input.contractVersionId, finding.fingerprint, finding.title,
             finding.description, finding.category, finding.severity, finding.confidence,
