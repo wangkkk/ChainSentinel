@@ -5,6 +5,7 @@
 ## 未发布 - 2026-12-16
 
 ### 修复
+- 将 Bearer Token 校验真正注册到 Fastify 全局请求钩子；除健康检查外，所有 API 路由在配置密钥时均要求有效 Token，并补充请求级认证测试。
 - 自定义规则对 `tx.origin` 等嵌套成员访问增加 Slither IR 读取回退，修复 `require(tx.origin == owner)` 场景的漏检，并补充对应单元测试。
 - 修正自定义 AST 规则执行器的 Slither 调用方式：逐个分析 Solidity 源文件，而不是把普通源码目录误当成 Foundry/Hardhat 项目；增加多文件和去重单元测试。
 - 放宽 Mythril 临时签名数据库文件写入上限至 256 MiB，同时保留 10 MiB 分析输出限制，避免初始化阶段因 RLIMIT_FSIZE 过小而失败。
