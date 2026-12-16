@@ -67,7 +67,7 @@ test("reports trace limitation without failing top-level discovery", async () =>
 });
 
 test("rejects invalid block numbers", async () => {
-  await assert.rejects(() => discoverBlockDeployments(async () => null, -1n), /cannot be negative/);
+  await assert.rejects(() => discoverBlockDeployments(async <T>() => null as T, -1n), /cannot be negative/);
 });
 
 test("RPC client validates URL and parses JSON-RPC errors", async () => {
