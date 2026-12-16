@@ -273,7 +273,7 @@ app.post("/api/v1/notifications/email", async (request, reply) => {
     const actor=request.authUser;
     await db.query(
       "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'notification.email.sent','notification',$3,$4::jsonb)",
-      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",
+      [(actor?.id === "service-token" || actor?.id === "development") ? null : actor?.id ?? null,actor?.email ?? "development",
        createHash("sha256").update(JSON.stringify(parsed.data.to)).digest("hex"),
        JSON.stringify({provider:"resend",messageId:result.id})]
     );
@@ -298,7 +298,7 @@ app.post("/api/v1/notifications/telegram", async (request, reply) => {
     const actor=request.authUser;
     await db.query(
       "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'notification.telegram.sent','notification',$3,$4::jsonb)",
-      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",
+      [(actor?.id === "service-token" || actor?.id === "development") ? null : actor?.id ?? null,actor?.email ?? "development",
        createHash("sha256").update(chatId).digest("hex"),
        JSON.stringify({provider:"telegram",messageId:result.messageId})]
     );
@@ -346,6 +346,7 @@ async function issueEmailVerification(userId: string,email: string): Promise<boo
   if (!config.RESEND_API_KEY || !config.EMAIL_FROM) return false;
   const token=randomBytes(32).toString("base64url");
   const tokenHash=createHash("sha256").update(token).digest("hex");
+  await db.query("UPDATE email_verification_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[userId]);
   await db.query("INSERT INTO email_verification_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+($3 * INTERVAL '1 hour'))",
     [userId,tokenHash,config.EMAIL_VERIFICATION_TTL_HOURS]);
   const link=config.WEB_BASE_URL.replace(/\/$/,"") + "/verify-email?token=" + encodeURIComponent(token);
@@ -396,7 +397,7 @@ app.post("/api/v1/users", async (request, reply) => {
     );
     const actor = request.authUser;
     await db.query("INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.create','user',$3,$4::jsonb)",
-      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",result.rows[0].id,JSON.stringify({email,role:parsed.data.role})]);
+      [(actor?.id === "service-token" || actor?.id === "development") ? null : actor?.id ?? null,actor?.email ?? "development",result.rows[0].id,JSON.stringify({email,role:parsed.data.role})]);
     const verificationEmailSent=config.EMAIL_VERIFICATION_REQUIRED ? await issueEmailVerification(result.rows[0].id,email) : false;
     return reply.code(201).send({data:{...result.rows[0],verificationEmailSent,emailVerificationRequired:config.EMAIL_VERIFICATION_REQUIRED}});
   } catch(error) {
@@ -461,7 +462,7 @@ app.patch("/api/v1/users/:userId", async (request, reply) => {
     const actor = request.authUser;
     await client.query(
       "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.update','user',$3,$4::jsonb)",
-      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",params.data.userId,JSON.stringify({role:nextRole,isActive:nextActive})]
+      [(actor?.id === "service-token" || actor?.id === "development") ? null : actor?.id ?? null,actor?.email ?? "development",params.data.userId,JSON.stringify({role:nextRole,isActive:nextActive})]
     );
     await client.query("COMMIT");
     return { data: updated.rows[0] };
