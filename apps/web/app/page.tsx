@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules" | "users" | "account" | "audit";
+type Tab = "overview" | "contracts" | "findings" | "scans" | "fuzz" | "discovery" | "rules" | "users" | "account" | "audit";
 type Json = Record<string, any>;
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "overview", label: "总览", icon: "◫" },
   { id: "contracts", label: "合约档案", icon: "◇" },
   { id: "findings", label: "漏洞列表", icon: "⚑" },
   { id: "scans", label: "扫描任务", icon: "⌁" },
+  { id: "fuzz", label: "深度模糊测试", icon: "⚗" },
   { id: "discovery", label: "链上发现", icon: "⌖" },
   { id: "rules", label: "自定义规则", icon: "⚙" },
   { id: "users", label: "用户管理", icon: "♙" },
@@ -63,6 +64,14 @@ export default function Home() {
   const [scanSource, setScanSource] = useState("pragma solidity 0.8.30;\n\ncontract Example {\n    function withdraw() external {\n        require(tx.origin == msg.sender);\n    }\n}");
   const [scanChain, setScanChain] = useState("ethereum");
   const [scanProfile, setScanProfile] = useState("standard");
+  const [fuzzAddress, setFuzzAddress] = useState("");
+  const [fuzzChain, setFuzzChain] = useState("ethereum");
+  const [fuzzContractName, setFuzzContractName] = useState("EchidnaCounter");
+  const [fuzzTestLimit, setFuzzTestLimit] = useState("10000");
+  const [fuzzSeqLen, setFuzzSeqLen] = useState("50");
+  const [fuzzSource, setFuzzSource] = useState("pragma solidity ^0.8.30;\\n\\ncontract Counter { uint256 public count; function inc() external { count++; } }\\n\\ncontract CounterTest { function test_increment() public { Counter c = new Counter(); c.inc(); require(c.count() == 1); } }\\n\\ncontract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }");
+  const [fuzzTask, setFuzzTask] = useState<Json | null>(null);
+  const [fuzzBusy, setFuzzBusy] = useState(false);
   const [contractSearch, setContractSearch] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [auth, setAuth] = useState<Json | null>(null);
@@ -98,6 +107,8 @@ export default function Home() {
         result = await api("/api/v1/findings?page=1&pageSize=100");
       } else if (tab === "scans") {
         result = await api("/api/v1/scans?page=1&pageSize=100");
+      } else if (tab === "fuzz") {
+        result = await api("/api/v1/fuzz-tasks?page=1&pageSize=50");
       } else if (tab === "discovery") {
         result = await api("/api/v1/discovery/jobs?page=1&pageSize=100");
       } else if (tab === "users") {
@@ -295,6 +306,30 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  async function submitFuzz(event: React.FormEvent) {
+    event.preventDefault();
+    setFuzzBusy(true);
+    try {
+      const created = await api("/api/v1/fuzz-tasks", { method: "POST", body: JSON.stringify({
+        chain: fuzzChain, address: fuzzAddress, contractName: fuzzContractName,
+        compilerVersion: "0.8.30", testLimit: Number(fuzzTestLimit), seqLen: Number(fuzzSeqLen),
+        timeoutSeconds: 60, files: [{ path: "test/FuzzHarness.t.sol", content: fuzzSource }]
+      })});
+      const taskId = created.data.taskId as string;
+      setFuzzTask({ id: taskId, status: "queued" });
+      setActive("fuzz");
+      setError("Foundry / Echidna 任务已排队：" + taskId);
+      for (let attempt = 0; attempt < 180; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const current = await api("/api/v1/fuzz-tasks/" + taskId);
+        setFuzzTask(current.data);
+        if (["completed","failed","blocked"].includes(current.data.status)) break;
+      }
+      await load("fuzz");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setFuzzBusy(false); }
+  }
+
   async function submitScan(event: React.FormEvent) {
     event.preventDefault();
     try {
@@ -370,6 +405,24 @@ export default function Home() {
       {active === "scans" && <div className="content"><div className="toolbar"><div><h2>扫描任务</h2><p>提交源码，或查看自动采集源码触发的扫描任务。</p></div></div>
         <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="当前 Runner 固定使用 Solidity 0.8.30"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label>分析配置<select value={scanProfile} onChange={e=>setScanProfile(e.target.value)}><option value="standard">标准分析（Slither + Wake）</option><option value="deep">深度分析（追加 Mythril）</option></select></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
         <div className="panel"><PanelTitle title="扫描历史" sub="最近 100 条任务"/><ScanTable rows={data.data ?? []} detailed/></div>
+      </div>}
+
+      {active === "fuzz" && <div className="content">
+        <div className="toolbar"><div><h2>Foundry + Echidna 深度测试</h2><p>提交 Foundry 测试与 Echidna 不变量，Runner 在隔离容器中本地模拟执行，不连接主网、不广播交易。</p></div></div>
+        {auth.role !== "viewer" && <div className="panel form-panel">
+          <PanelTitle title="创建模糊测试任务" sub="需要提供 test_ 测试函数和 echidna_ 布尔属性；仅支持 Solidity 0.8.30"/>
+          <form className="form-grid" onSubmit={submitFuzz}>
+            <label>目标链<select value={fuzzChain} onChange={e=>setFuzzChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label>
+            <label>目标合约地址<input required pattern="0x[0-9a-fA-F]{40}" value={fuzzAddress} onChange={e=>setFuzzAddress(e.target.value)} placeholder="0x..."/></label>
+            <label>模糊测试合约名<input required pattern="[A-Za-z_][A-Za-z0-9_]{0,79}" value={fuzzContractName} onChange={e=>setFuzzContractName(e.target.value)}/></label>
+            <label>测试序列数<input type="number" min="100" max="100000" value={fuzzTestLimit} onChange={e=>setFuzzTestLimit(e.target.value)}/></label>
+            <label>每条序列最大交易数<input type="number" min="1" max="100" value={fuzzSeqLen} onChange={e=>setFuzzSeqLen(e.target.value)}/></label>
+            <label className="full">Solidity Harness（Foundry test_ + Echidna echidna_）<textarea rows={12} spellCheck={false} value={fuzzSource} onChange={e=>setFuzzSource(e.target.value)}/></label>
+            <div className="full"><button className="button primary" disabled={fuzzBusy}>{fuzzBusy ? "测试运行中…" : "创建深度测试任务"}</button></div>
+          </form>
+        </div>}
+        {fuzzTask && <div className="panel"><PanelTitle title="当前任务" sub={fuzzTask.id}/><Status value={fuzzTask.status}/>{fuzzTask.results?.engines?.map((engine:Json)=><div key={engine.engine} className="subpanel"><strong>{engine.engine}</strong> · <Status value={engine.status}/>{engine.error && <p>{engine.error}</p>}</div>)}{fuzzTask.results?.findings?.length > 0 && <FindingTable rows={fuzzTask.results.findings} detailed/>}</div>}
+        <div className="panel"><PanelTitle title="模糊测试历史" sub="最近 50 条任务；任务结果受账号权限控制"/><table><thead><tr><th>任务 ID</th><th>链</th><th>合约地址</th><th>测试合约</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((task:Json)=><tr key={task.id}><td className="mono">{short(task.id)}</td><td>{task.chain}</td><td className="mono">{short(task.address)}</td><td>{task.contract_name}</td><td><Status value={task.status}/></td><td>{date(task.created_at)}</td><td><button className="text-button" onClick={async()=>{try{const result=await api("/api/v1/fuzz-tasks/"+task.id);setFuzzTask(result.data);}catch(e){setError(e instanceof Error?e.message:String(e));}}}>查看结果</button></td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无模糊测试任务"/>}</div>
       </div>}
 
       {active === "discovery" && <div className="content"><div className="toolbar"><div><h2>链上发现</h2><p>指定区块范围回溯部署记录；实时监控独立运行。</p></div></div>
