@@ -55,7 +55,7 @@ class RunRequest(BaseModel):
 def set_limits():
     resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_SECONDS + 10, TIMEOUT_SECONDS + 15))
     resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 * 1024 * 1024, 3 * 1024 * 1024 * 1024))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT_BYTES, MAX_OUTPUT_BYTES))
+    # Mythril initializes its local signature database before analysis. That database\n    # is larger than the stdout/stderr cap, so keep file writes bounded separately.\n    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
     resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
 
