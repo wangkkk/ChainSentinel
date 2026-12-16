@@ -6,6 +6,7 @@ import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
 import { sendEmailNotification, sendTelegramNotification } from "./notifications.js";
+import { decryptTotpSecret, encryptTotpSecret, generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, verifyTotpCode } from "./mfa.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue, exportQueue } from "./queue.js";
@@ -26,7 +27,8 @@ registerApiAuthentication(app, config.API_ACCESS_TOKEN, async (tokenHash) => {
 
 const loginRequest = z.object({
   email: z.string().email().max(254),
-  password: z.string().min(1).max(1024)
+  password: z.string().min(1).max(1024),
+  totpCode: z.string().max(64).optional()
 }).strict();
 
 app.post("/api/v1/auth/login", async (request, reply) => {
@@ -52,18 +54,40 @@ app.post("/api/v1/auth/login", async (request, reply) => {
       .code(429).send({ error: "login_rate_limited", message: "Too many failed login attempts. Try again later." });
   }
   const result = await db.query(
-    "SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1",
+    "SELECT id,email,password_hash,role,is_active,totp_secret,totp_enabled_at FROM users WHERE email=$1",
     [email]
   );
   const account = result.rows[0];
-  if (!account || !account.is_active || !(await verifyPassword(parsed.data.password, account.password_hash))) {
+  const passwordValid = Boolean(account && account.is_active &&
+    await verifyPassword(parsed.data.password,account.password_hash));
+  let mfaValid = true;
+  if (passwordValid && account.totp_enabled_at) {
+    if (!config.AUTH_ENCRYPTION_KEY) {
+      return reply.code(503).send({ error:"mfa_encryption_key_missing" });
+    }
+    mfaValid = false;
+    if (parsed.data.totpCode) {
+      try {
+        mfaValid = verifyTotpCode(decryptTotpSecret(account.totp_secret,config.AUTH_ENCRYPTION_KEY),parsed.data.totpCode);
+      } catch { mfaValid = false; }
+      if (!mfaValid) {
+        const recoveryHash = hashRecoveryCode(account.id,parsed.data.totpCode);
+        const consumed = await db.query(
+          "UPDATE mfa_recovery_codes SET used_at=NOW() WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL RETURNING id",
+          [account.id,recoveryHash]
+        );
+        mfaValid = Boolean(consumed.rowCount);
+      }
+    }
+  }
+  if (!passwordValid || !mfaValid) {
     await db.query(
       "INSERT INTO auth_login_attempts(email_hash,ip_hash,succeeded) VALUES($1,$2,FALSE)",
       [emailHash,ipHash]
     );
     await db.query("DELETE FROM auth_login_attempts WHERE attempted_at < NOW() - INTERVAL '7 days'");
     return reply.header("cache-control","no-store")
-      .code(401).send({ error: "invalid_credentials", message: "Email or password is incorrect." });
+      .code(401).send({ error: "invalid_credentials", message: "Email, password or authenticator code is incorrect." });
   }
   await db.query("DELETE FROM auth_login_attempts WHERE email_hash=$1",[emailHash]);
 
@@ -82,6 +106,99 @@ app.post("/api/v1/auth/login", async (request, reply) => {
   return reply.header("set-cookie",sessionCookie(token,maxAge,config.NODE_ENV==="production"))
     .header("cache-control","no-store")
     .send({ data: { id: account.id,email: account.email,role: account.role } });
+});
+
+app.get("/api/v1/auth/mfa/status", async (request,reply) => {
+  const user=request.authUser;
+  if (!user || user.id === "service-token" || !user.sessionId) return reply.code(401).send({ error:"session_required" });
+  const result=await db.query("SELECT totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  if (!result.rowCount) return reply.code(401).send({ error:"session_required" });
+  return { data:{enabled:Boolean(result.rows[0].totp_enabled_at),encryptionKeyConfigured:Boolean(config.AUTH_ENCRYPTION_KEY)} };
+});
+
+app.post("/api/v1/auth/mfa/setup", async (request,reply) => {
+  const user=request.authUser;
+  if (!user || user.id === "service-token" || !user.sessionId) return reply.code(401).send({ error:"session_required" });
+  if (!config.AUTH_ENCRYPTION_KEY) return reply.code(503).send({ error:"mfa_encryption_key_not_configured" });
+  const current=await db.query("SELECT email,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  if (!current.rowCount) return reply.code(401).send({ error:"session_required" });
+  if (current.rows[0].totp_enabled_at) return reply.code(409).send({ error:"mfa_already_enabled" });
+  const secret=generateTotpSecret();
+  await db.query("UPDATE users SET totp_pending_secret=$2,updated_at=NOW() WHERE id=$1",
+    [user.id,encryptTotpSecret(secret,config.AUTH_ENCRYPTION_KEY)]);
+  const label=encodeURIComponent(`ChainSentinel:${current.rows[0].email}`);
+  const uri=`otpauth://totp/${label}?secret=${secret}&issuer=ChainSentinel&algorithm=SHA1&digits=6&period=30`;
+  return { data:{secret,otpauthUri:uri,algorithm:"SHA1",digits:6,periodSeconds:30} };
+});
+
+app.post("/api/v1/auth/mfa/enable", async (request,reply) => {
+  const user=request.authUser;
+  if (!user || user.id === "service-token" || !user.sessionId) return reply.code(401).send({ error:"session_required" });
+  if (!config.AUTH_ENCRYPTION_KEY) return reply.code(503).send({ error:"mfa_encryption_key_not_configured" });
+  const parsed=z.object({code:z.string().regex(/^\d{6}$/)}).strict().safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error:"invalid_mfa_code" });
+  const current=await db.query("SELECT totp_pending_secret,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  if (!current.rowCount) return reply.code(401).send({ error:"session_required" });
+  if (current.rows[0].totp_enabled_at) return reply.code(409).send({ error:"mfa_already_enabled" });
+  if (!current.rows[0].totp_pending_secret) return reply.code(409).send({ error:"mfa_setup_required" });
+  const secret=decryptTotpSecret(current.rows[0].totp_pending_secret,config.AUTH_ENCRYPTION_KEY);
+  if (!verifyTotpCode(secret,parsed.data.code)) return reply.code(401).send({ error:"invalid_mfa_code" });
+  const recoveryCodes=generateRecoveryCodes(10);
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "UPDATE users SET totp_secret=totp_pending_secret,totp_pending_secret=NULL,totp_enabled_at=NOW(),updated_at=NOW() WHERE id=$1",
+      [user.id]
+    );
+    await client.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1",[user.id]);
+    for (const code of recoveryCodes) {
+      await client.query("INSERT INTO mfa_recovery_codes(user_id,code_hash) VALUES($1,$2)",
+        [user.id,hashRecoveryCode(user.id,code)]);
+    }
+    await client.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.mfa_enabled','user',$3)",
+      [user.id,user.email,user.id]
+    );
+    await client.query("COMMIT");
+  } catch(error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+  return { data:{enabled:true,recoveryCodes} };
+});
+
+app.post("/api/v1/auth/mfa/disable", async (request,reply) => {
+  const user=request.authUser;
+  if (!user || user.id === "service-token" || !user.sessionId) return reply.code(401).send({ error:"session_required" });
+  if (!config.AUTH_ENCRYPTION_KEY) return reply.code(503).send({ error:"mfa_encryption_key_not_configured" });
+  const parsed=z.object({currentPassword:z.string().min(1).max(1024),code:z.string().min(6).max(64)}).strict().safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error:"invalid_mfa_disable_request" });
+  const current=await db.query("SELECT password_hash,totp_secret,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  if (!current.rowCount || !(await verifyPassword(parsed.data.currentPassword,current.rows[0].password_hash))) {
+    return reply.code(401).send({ error:"invalid_credentials" });
+  }
+  if (!current.rows[0].totp_enabled_at) return reply.code(409).send({ error:"mfa_not_enabled" });
+  let valid=false;
+  try { valid=verifyTotpCode(decryptTotpSecret(current.rows[0].totp_secret,config.AUTH_ENCRYPTION_KEY),parsed.data.code); } catch { valid=false; }
+  if (!valid) {
+    const consumed=await db.query(
+      "UPDATE mfa_recovery_codes SET used_at=NOW() WHERE user_id=$1 AND code_hash=$2 AND used_at IS NULL RETURNING id",
+      [user.id,hashRecoveryCode(user.id,parsed.data.code)]
+    );
+    valid=Boolean(consumed.rowCount);
+  }
+  if (!valid) return reply.code(401).send({ error:"invalid_mfa_code" });
+  await db.query(
+    "UPDATE users SET totp_secret=NULL,totp_pending_secret=NULL,totp_enabled_at=NULL,updated_at=NOW() WHERE id=$1",
+    [user.id]
+  );
+  await db.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1",[user.id]);
+  await db.query(
+    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.mfa_disabled','user',$3)",
+    [user.id,user.email,user.id]
+  );
+  return { data:{enabled:false} };
 });
 
 app.post("/api/v1/auth/logout", async (request, reply) => {
