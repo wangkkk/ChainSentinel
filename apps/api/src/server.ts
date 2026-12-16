@@ -127,7 +127,7 @@ app.post("/api/v1/auth/mfa/setup", async (request,reply) => {
   if (!current.rowCount) return reply.code(401).send({ error:"session_required" });
   if (current.rows[0].totp_enabled_at) return reply.code(409).send({ error:"mfa_already_enabled" });
   const secret=generateTotpSecret();
-  await db.query("UPDATE users SET totp_pending_secret=$2,updated_at=NOW() WHERE id=$1",
+  await db.query("UPDATE users SET totp_pending_secret=$2,totp_pending_expires_at=NOW()+INTERVAL '15 minutes',updated_at=NOW() WHERE id=$1",
     [user.id,encryptTotpSecret(secret,config.AUTH_ENCRYPTION_KEY)]);
   const label=encodeURIComponent(`ChainSentinel:${current.rows[0].email}`);
   const uri=`otpauth://totp/${label}?secret=${secret}&issuer=ChainSentinel&algorithm=SHA1&digits=6&period=30`;
@@ -140,10 +140,10 @@ app.post("/api/v1/auth/mfa/enable", async (request,reply) => {
   if (!config.AUTH_ENCRYPTION_KEY) return reply.code(503).send({ error:"mfa_encryption_key_not_configured" });
   const parsed=z.object({code:z.string().regex(/^\d{6}$/)}).strict().safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error:"invalid_mfa_code" });
-  const current=await db.query("SELECT totp_pending_secret,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  const current=await db.query("SELECT totp_pending_secret,totp_pending_expires_at,totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
   if (!current.rowCount) return reply.code(401).send({ error:"session_required" });
   if (current.rows[0].totp_enabled_at) return reply.code(409).send({ error:"mfa_already_enabled" });
-  if (!current.rows[0].totp_pending_secret) return reply.code(409).send({ error:"mfa_setup_required" });
+  if (!current.rows[0].totp_pending_secret || !current.rows[0].totp_pending_expires_at || new Date(current.rows[0].totp_pending_expires_at).getTime() <= Date.now()) return reply.code(409).send({ error:"mfa_setup_required" });
   const secret=decryptTotpSecret(current.rows[0].totp_pending_secret,config.AUTH_ENCRYPTION_KEY);
   if (!verifyTotpCode(secret,parsed.data.code)) return reply.code(401).send({ error:"invalid_mfa_code" });
   const recoveryCodes=generateRecoveryCodes(10);
@@ -151,7 +151,7 @@ app.post("/api/v1/auth/mfa/enable", async (request,reply) => {
   try {
     await client.query("BEGIN");
     await client.query(
-      "UPDATE users SET totp_secret=totp_pending_secret,totp_pending_secret=NULL,totp_enabled_at=NOW(),updated_at=NOW() WHERE id=$1",
+      "UPDATE users SET totp_secret=totp_pending_secret,totp_pending_secret=NULL,totp_pending_expires_at=NULL,totp_enabled_at=NOW(),updated_at=NOW() WHERE id=$1",
       [user.id]
     );
     await client.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1",[user.id]);
@@ -193,7 +193,7 @@ app.post("/api/v1/auth/mfa/disable", async (request,reply) => {
   }
   if (!valid) return reply.code(401).send({ error:"invalid_mfa_code" });
   await db.query(
-    "UPDATE users SET totp_secret=NULL,totp_pending_secret=NULL,totp_enabled_at=NULL,updated_at=NOW() WHERE id=$1",
+    "UPDATE users SET totp_secret=NULL,totp_pending_secret=NULL,totp_pending_expires_at=NULL,totp_enabled_at=NULL,updated_at=NOW() WHERE id=$1",
     [user.id]
   );
   await db.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1",[user.id]);
