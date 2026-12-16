@@ -7,6 +7,7 @@ Copy `.env.example` to `.env`. Never commit real credentials or RPC API keys.
 | NODE_ENV | development | Runtime mode |
 | API_HOST | 0.0.0.0 | API bind address |
 | API_PORT | 3000 | API port |
+| POSTGRES_PASSWORD | change-me | Local PostgreSQL password (change before deployment) |
 | DATABASE_URL | local Compose URL | PostgreSQL connection string |
 | REDIS_URL | redis://redis:6379 | Redis connection |
 | SCANNER_URL | http://scanner:8000 | Scanner service base URL |
