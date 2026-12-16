@@ -12,6 +12,8 @@ async function forward(request: Request, context: RouteContext): Promise<Respons
   const headers = new Headers({ accept: request.headers.get("accept") ?? "application/json" });
   const cookie = request.headers.get("cookie");
   if (cookie) headers.set("cookie", cookie);
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
 
