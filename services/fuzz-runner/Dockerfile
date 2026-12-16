@@ -1,7 +1,7 @@
 FROM ghcr.io/crytic/echidna/echidna:v2.4.0
 
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/fuzz-venv \
     && /opt/fuzz-venv/bin/pip install --no-cache-dir fastapi==0.115.12 uvicorn==0.34.0 httpx==0.28.1 pytest==8.3.5 solc-select==1.2.0
