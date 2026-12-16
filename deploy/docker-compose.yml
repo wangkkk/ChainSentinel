@@ -322,7 +322,7 @@ services:
       context: ../services/runner
       dockerfile: Dockerfile
     environment:
-      SUPPORTED_SOLC_VERSIONS: "0.4.26,0.5.17,0.6.12,0.7.6,0.8.0,0.8.30"
+      SUPPORTED_SOLC_VERSIONS: "0.4.26,0.5.17,0.6.12,0.7.6,0.8.0,0.8.17,0.8.20,0.8.24,0.8.26,0.8.28,0.8.29,0.8.30"
       HOME: /home/runner
       SLITHER_TIMEOUT_SECONDS: ${SLITHER_TIMEOUT_SECONDS:-120}
     networks:
