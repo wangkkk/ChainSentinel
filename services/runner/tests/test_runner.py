@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import subprocess
 
 from fastapi.testclient import TestClient
@@ -89,3 +90,29 @@ def test_slither_compile_error_json_is_reported_as_failed(monkeypatch):
     assert result["status"] == "failed"
     assert result["engines"][0]["status"] == "failed"
     assert "solc not found" in result["engines"][0]["error"]
+
+
+def test_valid_slither_json_with_findings_is_completed_even_on_nonzero_exit(monkeypatch):
+    detector = {
+        "check": "reentrancy-eth",
+        "impact": "High",
+        "confidence": "High",
+        "description": "External call before state update",
+        "elements": [{"source_mapping": {
+            "filename_relative": "src/Vault.sol", "lines": [12, 13]
+        }}],
+    }
+    output = json.dumps({
+        "success": True,
+        "error": None,
+        "results": {"detectors": [detector]},
+    })
+    monkeypatch.setattr(
+        runner.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 255, output, ""),
+    )
+    result = runner.run_slither(RunRequest(**payload()))
+    assert result["status"] == "completed"
+    assert result["engines"][0]["status"] == "completed"
+    assert result["engines"][0]["findings"][0]["ruleId"] == "reentrancy-eth"

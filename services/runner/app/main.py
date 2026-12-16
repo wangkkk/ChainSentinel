@@ -191,12 +191,10 @@ def run_slither(request: RunRequest):
                                  "findings": [], "error": detail}]}
 
         findings = _parse_findings(parsed, root)
-        if process.returncode not in (0, 1):
-            error = (process.stderr or "Slither execution failed")[-3000:]
-            engine_status = "failed"
-        else:
-            error = None
-            engine_status = "completed"
+        # Slither may return a non-zero exit code when findings are present.
+        # Its JSON success flag is the authoritative signal that analysis output is complete.
+        error = None
+        engine_status = "completed"
         return {
             "status": "completed" if engine_status == "completed" else "failed",
             "message": "Slither 分析完成。" if engine_status == "completed" else "Slither 执行失败。",
