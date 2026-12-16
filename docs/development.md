@@ -82,3 +82,8 @@ Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXP
 ## 异步 Excel 导出
 
 Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXPORTS_DIR` 挂载到同一个持久化卷。生产部署若使用多主机，必须将该目录替换为双方可访问的共享持久化存储，或后续接入对象存储。导出文件默认 24 小时后过期；Worker 在后续任务执行时清理过期文件。环境变量见 `.env.example`。
+
+
+## Foundry / Echidna Runner
+
+Fuzz Worker 将任务转发给 Scanner，再由独立 `fuzz-runner` 容器执行 Foundry 和 Echidna。Runner 使用固定 Solidity 0.8.30，覆盖用户提供的 `foundry.toml` / `echidna.yaml`，强制关闭 FFI、外部文件访问和网络访问；容器启用只读根文件系统、tmpfs、cap_drop、no-new-privileges、2 GiB 内存、1 CPU 和 128 个进程上限。用户必须提供 Foundry 测试文件和 `echidna_` 属性函数。当前只对提交的源码/测试 Harness 做本地模拟，不会自动 Fork 主网状态或发送交易。
