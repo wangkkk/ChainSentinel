@@ -60,17 +60,11 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
        finished_at=CASE WHEN $2::bigint>end_block THEN NOW() ELSE NULL END WHERE id=$1`,
       [job.data.jobId,next.toString(),traceStatus]
     );
-    await client.query(
-      `INSERT INTO chain_cursors(chain_id,last_scanned_block) VALUES($1,$2)
-       ON CONFLICT(chain_id) DO UPDATE SET last_scanned_block=GREATEST(chain_cursors.last_scanned_block,EXCLUDED.last_scanned_block),
-       updated_at=NOW()`,
-      [Number(record.chain_id),chunkEnd.toString()]
-    );
     await client.query("COMMIT");
   } catch(error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
 
-  if (next<=end) await discoveryQueue.add("discover-range",{jobId:job.data.jobId},{jobId:`${job.data.jobId}:${next}`});
+  if (next<=end) await discoveryQueue.add("discover-range",{jobId:job.data.jobId},{jobId:`${job.data.jobId}-${next}`});
 }, { connection, concurrency: config.DISCOVERY_WORKER_CONCURRENCY });
 
 worker.on("failed", async (job,error) => {
