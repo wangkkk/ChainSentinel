@@ -71,7 +71,6 @@ def _run(command: list[str], root: Path, timeout: int) -> tuple[int, str, str, i
     env = {
         "PATH": os.environ.get("PATH", "/opt/fuzz-venv/bin:/usr/local/bin:/usr/bin:/bin"),
         "HOME": "/home/fuzz",
-        "SOLC_SELECT_HOME": os.getenv("SOLC_SELECT_HOME", "/opt/solc-select"),
         "TMPDIR": "/tmp",
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
