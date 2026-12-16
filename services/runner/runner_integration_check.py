@@ -23,20 +23,19 @@ vulnerable_source = """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
 contract ReentrancyExample {
-    mapping(address => uint256) public balances;
+    mapping(address => uint256) public userBalance;
 
     function deposit() external payable {
-        balances[msg.sender] += msg.value;
+        userBalance[msg.sender] += msg.value;
     }
 
-    function withdraw(uint256 amount) external {
-        require(balances[msg.sender] >= amount, "balance");
-        (bool success,) = msg.sender.call{value: amount}("");
+    function withdrawBalance() external {
+        uint256 balance = userBalance[msg.sender];
+        (bool success,) = msg.sender.call{value: balance}("");
         require(success, "transfer failed");
-        balances[msg.sender] -= amount;
+        userBalance[msg.sender] = 0;
     }
-}
-"""
+}"""
 
 safe_source = """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
