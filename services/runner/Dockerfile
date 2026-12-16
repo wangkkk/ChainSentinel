@@ -14,7 +14,7 @@ COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod 755 /app/entrypoint.sh
 
 USER runner
-RUN for version in 0.4.26 0.5.17 0.6.12 0.7.6 0.8.0 0.8.30; do solc-select install "$version"; done \
+RUN for version in 0.4.26 0.5.17 0.6.12 0.7.6 0.8.0 0.8.17 0.8.20 0.8.24 0.8.26 0.8.28 0.8.29 0.8.30; do solc-select install "$version"; done \
     && solc-select use 0.8.30
 
 USER root
