@@ -77,3 +77,8 @@ python scripts/scan-e2e.py
 ## 异步 Excel 导出
 
 Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXPORTS_DIR` 挂载到同一个持久化卷。生产部署若使用多主机，必须将该目录替换为双方可访问的共享持久化存储，或后续接入对象存储。导出文件默认 24 小时后过期；Worker 在后续任务执行时清理过期文件。环境变量见 `.env.example`。
+
+
+## 异步 Excel 导出
+
+Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXPORTS_DIR` 挂载到同一个持久化卷。生产部署若使用多主机，必须将该目录替换为双方可访问的共享持久化存储，或后续接入对象存储。导出文件默认 24 小时后过期；Worker 在后续任务执行时清理过期文件。环境变量见 `.env.example`。
