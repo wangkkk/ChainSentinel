@@ -1,33 +1,33 @@
-# Database model
+# 数据库设计
 
-The baseline schema is `database/001_initial.sql`. Incremental migrations live in `database/migrations/` and are applied by the API at startup. Applied versions are recorded in `schema_migrations`.
+基础结构位于 `database/001_initial.sql`。增量迁移放在 `database/migrations/`，由 API 启动时执行。已应用版本记录在 `schema_migrations` 表中。
 
-| Table | Purpose |
+| 数据表 | 用途 |
 |---|---|
-| chains | Supported networks and enablement |
-| contracts | Unique contract per chain/address |
-| contract_versions | Source and bytecode snapshots |
-| scan_tasks | Scan lifecycle and source-version reference |
-| scan_results | Per-engine execution result and raw output |
-| vulnerabilities | Deduplicated normalized findings |
-| vulnerability_evidence | Evidence linked to engine runs |
-| notifications | Outbound notification review and delivery state |
+| chains | 支持的网络及启用状态 |
+| contracts | 按链 ID 和合约地址唯一标识合约 |
+| contract_versions | 源码和字节码版本快照 |
+| scan_tasks | 扫描任务生命周期及源码版本引用 |
+| scan_results | 每个分析引擎的执行结果和原始输出 |
+| vulnerabilities | 去重后的标准化漏洞 |
+| vulnerability_evidence | 关联到引擎执行记录的漏洞证据 |
+| notifications | 外发通知的审核和发送状态 |
 
-## Modeling decisions
+## 数据建模原则
 
-- A contract is identified by `(chain_id, address)`.
-- Contract versions are separate from contract identity. Source bundles are stored as JSONB and identified by a SHA-256 source hash.
-- A scan task references the exact contract version submitted for analysis.
-- One scan task may invoke several engines, so tasks and engine results are separate.
-- Vulnerabilities are deduplicated by contract and engine-independent fingerprint. The fingerprint includes chain, address, source hash, canonical category, normalized path, and source line; engine-specific rule IDs are deliberately excluded.
-- Evidence is retained per engine run, including engine rule ID, source range, snippet, and raw finding, to preserve provenance.
-- A vulnerability record represents the normalized issue; multiple engines can contribute separate evidence rows to that same record. Source versions are included in the fingerprint and referenced by the vulnerability record.
-- Notifications default to `pending_review`.
+- 合约由 `(chain_id, address)` 唯一标识。
+- 合约版本与合约身份分离。源码包以 JSONB 保存，并通过 SHA-256 哈希标识。
+- 扫描任务引用本次提交的确切合约版本。
+- 一个扫描任务可以调用多个引擎，因此任务与引擎结果分开保存。
+- 漏洞根据合约和引擎无关的 fingerprint 去重。指纹包含链、地址、源码哈希、标准漏洞类别、规范化路径和源码行号，不使用引擎专属规则 ID 作为漏洞身份。
+- 每个引擎运行单独保留证据，包括引擎规则 ID、源码范围、代码片段和原始 Finding。
+- 一条漏洞记录可以关联多个引擎的证据。源码版本包含在指纹中，并由漏洞记录引用。
+- 通知默认处于待审核状态。
 
-## Current persistence behavior
+## 当前持久化流程
 
-The API uses a PostgreSQL connection pool. Scan submission writes or updates the contract, stores the source bundle/version, and inserts a UUID task in one transaction. It then enqueues the task in BullMQ. If queue submission fails, the persisted task is marked failed.
+API 使用 PostgreSQL 连接池。提交扫描时，在一个事务中写入或更新合约、保存源码版本并创建 UUID 任务，然后将任务加入 BullMQ。如果队列提交失败，持久化任务会被标记为失败。
 
-The worker records `queued`, `running`, `blocked`, `failed`, or `completed` state transitions. Engine results are stored separately when the scanner reports a completed run. Completed engine results and normalized findings are persisted in one database transaction. The task's engine results, vulnerability upserts, evidence rows, and completed state commit together. The API exposes task-scoped findings through `GET /api/v1/scans/{taskId}/findings`.
+Worker 负责记录 `queued`、`running`、`blocked`、`failed` 和 `completed` 状态。引擎结果、漏洞归并、证据和任务最终状态在同一事务中提交。API 通过 `GET /api/v1/scans/{taskId}/findings` 查询指定任务的漏洞。
 
-The migration runner applies the idempotent baseline once and then sorted SQL files in `database/migrations`. Backups and migration rollback procedures still need to be added before production use.
+迁移执行器会先应用基础结构，再按文件名顺序执行增量 SQL。正式部署前仍需补充备份和迁移回滚流程。

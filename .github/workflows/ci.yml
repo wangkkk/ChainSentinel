@@ -46,8 +46,15 @@ jobs:
       - name: Run scanner tests
         working-directory: services/scanner
         run: python -m pytest -q
-      - name: Validate scanner Python syntax
-        run: python -m compileall -q services/scanner/app
+      - name: Install isolated runner test dependencies
+        run: python -m pip install -r services/runner/requirements-dev.txt
+      - name: Run isolated runner tests
+        working-directory: services/runner
+        run: python -m pytest -q
+      - name: Validate Python syntax
+        run: python -m compileall -q services/scanner/app services/runner/app
+      - name: Build isolated Slither runner image
+        run: docker build -t chainsentinel-runner:test services/runner
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env

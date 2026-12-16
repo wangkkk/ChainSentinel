@@ -1,60 +1,64 @@
-# Feature status
+# 功能进度
 
-Last updated: 2026-12-16
+最后更新：2026-12-16
 
-This is the implementation ledger. "Initial" means code exists but has not yet passed end-to-end verification. A feature is complete only after implementation and verification.
+本文件是项目实现状态的唯一记录。标记为“初步实现”表示代码已存在，但尚未完成完整运行验证。只有实现和对应测试均通过后，才能标记为“已验证”。
 
-| Area | Status | Notes |
+| 功能 | 状态 | 说明 |
 |---|---|---|
-| Private repository and develop workflow | Complete | Private repo; work is on develop |
-| Monorepo foundation | Complete | pnpm workspace and shared package |
-| Fastify API | Initial | Health, chain catalogue, source-bundle submission, task status and findings queries |
-| PostgreSQL access | Initial | Connection pool, startup migration runner, transactional task creation |
-| Database migrations | Initial | Baseline plus versioned SQL migrations; rollback tooling pending |
-| Redis / BullMQ producer | Initial | UUID task IDs and retry/backoff defaults |
-| BullMQ worker | Initial | Loads persisted source version, calls scanner, records task state |
-| Source bundle ingestion | Initial | Bounded JSON source files stored in contract_versions; manual source is not explorer-verified |
-| Python scanner service | Initial | Request validation and engine inventory; no real engine execution |
-| Slither execution | Planned | Requires isolated runner and pinned compiler support |
-| Aderyn execution | Retired | Upstream project archived in November 2026; not a supported default dependency |
-| Finding normalization/deduplication | Verified (CI) | PostgreSQL-backed persistence, cross-engine deduplication, severity merge and rollback tests pass |
-| Finding repository integration tests | Verified (CI) | PostgreSQL 16 integration tests pass |
-| Chain RPC smoke checks | Verified (CI) | Read-only mainnet chain ID and block-height checks pass; no listeners or contract discovery |
-| Chain listeners | Planned | Ethereum, BNB Chain, Base; backfill and reorg handling required |
-| Explorer source acquisition | Planned | API keys/rate limits to be handled |
-| Contract/version tracking | Initial | Manual source versions stored; automated ingestion pending |
-| API authentication and rate limiting | Planned | Do not expose API publicly until implemented |
-| Next.js dashboard | Planned | Not started |
-| Email / Telegram disclosure | Planned | Human approval; disabled by default |
-| CI | Initial | API typecheck/build/unit + PostgreSQL integration tests, Python tests, Compose config and read-only chain smoke checks pass; complete service startup remains unverified |
+| 私有仓库与 develop 工作流 | 已完成 | 私有仓库，所有新开发先进入 develop |
+| Monorepo 基础结构 | 已完成 | pnpm workspace 和共享类型包 |
+| Fastify API | 初步实现 | 健康检查、链目录、源码提交、任务状态和漏洞查询 |
+| PostgreSQL | 初步实现 | 连接池、启动迁移、事务性任务创建 |
+| 数据库迁移 | 初步实现 | 基础 SQL 和增量迁移；尚无回滚工具 |
+| Redis / BullMQ | 初步实现 | 任务生产者、重试和退避配置 |
+| BullMQ Worker | 初步实现 | 读取源码版本、调用扫描服务、更新任务状态 |
+| 源码包接收 | 初步实现 | 限制文件数量、路径和大小；手动提交源码不等于浏览器已验证源码 |
+| Python 扫描服务 | 初步实现 | 校验源码并转发到隔离 Runner |
+| 隔离 Slither Runner | 已实现，待运行验证 | 独立容器、内部网络、资源限制；固定 Slither 0.11.6 和 solc 0.8.30 |
+| Slither 结果解析 | 已实现，待运行验证 | 解析 JSON 输出并映射统一 Finding |
+| 第二分析引擎 | 计划中 | 评估维护中的候选引擎 |
+| Aderyn | 已退役 | 上游项目已归档，不作为新部署依赖 |
+| 漏洞归一化与去重 | CI 已验证 | PostgreSQL 持久化、跨引擎去重、严重程度合并和回滚测试通过 |
+| 漏洞证据持久化 | CI 已验证 | 多引擎证据可关联到同一漏洞记录 |
+| 主网 RPC 连通性 | CI 已验证 | 三条主网只读查询链 ID 和区块高度 |
+| 链上监听 | 尚未实现 | 需要断线重连、区块回溯和重组处理 |
+| 浏览器已验证源码采集 | 尚未实现 | 需要 API Key、速率限制和源码校验 |
+| 代理/实现合约跟踪 | 尚未实现 | 需要识别代理模式和实现地址变化 |
+| API 身份认证与限流 | 尚未实现 | 未完成前不得直接向公网开放 |
+| Next.js 管理后台 | 尚未实现 | 尚未开始 |
+| Email / Telegram 披露通知 | 尚未实现 | 必须人工审批，默认关闭 |
+| CI | 初步实现 | API、数据库集成、Python 测试、Runner 镜像构建、Compose 配置和主网只读 RPC 检查 |
 
-## Milestones
+## 里程碑
 
-### M0 — Repository foundation
-- [x] Monorepo and shared contracts
-- [x] API and scanner service skeletons
-- [x] Docker Compose and environment template
-- [x] Architecture, setup, API, schema, scanning, and safety docs
-- [x] CI checks for API typecheck/build, Python syntax/tests, and Compose configuration
-- [ ] Verify Compose service startup and container health
+### M0：仓库基础
+- [x] Monorepo 和共享类型
+- [x] API 与扫描服务骨架
+- [x] Docker Compose 和环境模板
+- [x] 架构、开发、配置、API、数据库、扫描和安全文档
+- [x] API 类型检查/构建、Python 测试和 Compose 配置检查
+- [ ] 完成所有容器实际启动和健康检查
 
-### M1 — Working scan pipeline
-- [x] PostgreSQL access layer and initial versioned migration runner
-- [x] BullMQ worker and task state transitions
-- [x] Source bundle input/storage model
-- [ ] Isolated Slither adapter
-- [x] Finding normalization and persistence verified against PostgreSQL
-- [ ] API/worker/scanner end-to-end and failure-recovery tests
+### M1：可工作的扫描闭环
+- [x] PostgreSQL 接入和初步迁移执行器
+- [x] BullMQ Worker 和任务状态
+- [x] 源码包接收和版本保存
+- [x] Slither Runner 首版和 JSON 结果解析代码
+- [ ] Runner 镜像构建与容器运行验证
+- [ ] 使用已知漏洞测试合约验证真实 Slither 检测结果
+- [ ] API / Worker / Scanner / Runner / PostgreSQL 端到端测试
+- [ ] 失败重试和资源限制验证
 
-### M2 — Chain discovery
-- [ ] viem listeners for the three EVM chains
-- [ ] Reconnect, backfill, and reorg handling
-- [ ] Verified-source collection and rate limiting
-- [ ] Proxy/implementation tracking
+### M2：链上自动发现
+- [ ] 三条 EVM 链的部署监听
+- [ ] 断线重连、区块回溯和链重组处理
+- [ ] 已验证源码采集和速率限制
+- [ ] 代理及实现合约跟踪
 
-### M3 — Operations and disclosure
-- [ ] Dashboard and review queue
-- [ ] Contact verification and audit trail
-- [ ] Optional email/Telegram delivery with human approval
+### M3：运营与披露
+- [ ] 管理后台和漏洞审核队列
+- [ ] 联系人核实与审计记录
+- [ ] 人工审批后的 Email / Telegram 通知
 
-A checked item means code has been added and the stated verification has passed. It does not imply that the overall production workflow is complete.
+勾选项表示对应代码已加入；只有明确标注并通过相应验证，才能视为功能可用。整体产品尚未完成。

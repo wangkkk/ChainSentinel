@@ -1,43 +1,46 @@
-# Architecture
+# 系统架构
 
-## Service boundaries
+## 服务边界
 
-| Component | Responsibility | Initial state |
+| 组件 | 职责 | 当前状态 |
 |---|---|---|
-| API | HTTP interface, input validation, source-bundle submission, task status | Initial implementation |
-| PostgreSQL | Contract identity, source versions, scan task lifecycle, results | Pool and versioned SQL migrations |
-| Queue | Durable asynchronous scan jobs and retries | BullMQ producer configured |
-| Worker | Claim persisted tasks, call scanner, update task state | Initial implementation |
-| Scanner | Validate source bundle and expose engine inventory | Does not execute engines |
-| Sandbox runner | Execute analyzers with resource and network isolation | Planned |
-| Chain listener | Discover deployments and track chain state | Planned |
-| Source collector | Fetch and preserve verified source bundles | Planned |
-| Dashboard | Review and operations UI | Planned |
-| Disclosure manager | Contact verification, approval, audit trail | Planned |
+| API | HTTP 接口、输入校验、源码提交、任务状态查询 | 初步实现 |
+| PostgreSQL | 合约身份、源码版本、扫描任务和扫描结果 | 连接池及版本化迁移已实现 |
+| 消息队列 | 异步扫描任务和重试 | BullMQ 已接入 |
+| Worker | 领取任务、调用扫描服务、更新任务状态 | 初步实现 |
+| 扫描服务 | 校验源码包、向隔离执行器转发任务 | 正在接入 |
+| 隔离执行器 | 在受限容器中运行分析工具 | Slither 首版已实现，待运行环境验证 |
+| 链监听器 | 发现部署并跟踪链状态 | 尚未实现 |
+| 源码采集器 | 获取并保存已验证源码 | 尚未实现 |
+| 管理后台 | 漏洞审核和运营界面 | 尚未实现 |
+| 披露管理 | 联系人验证、审批和审计 | 尚未实现 |
 
-## Current data flow
+## 当前数据流
 
-1. An operator submits a chain, EVM address, and source bundle to the API.
-2. The API validates file paths and size, hashes the source bundle, and transactionally stores the contract, source version, and UUID scan task.
-3. The API submits the task ID to BullMQ.
-4. The worker claims the task, loads the stored source version, and calls the Python scanner service.
-5. The scanner currently validates the request and reports that execution is blocked until a dedicated sandbox runner is deployed.
-6. The worker records the task as `blocked`. It records engine results only after a scanner response explicitly reports a completed run.
+1. 操作人员向 API 提交链、EVM 地址和源码包。
+2. API 校验路径和大小，计算源码哈希，并在同一事务中保存合约、源码版本和扫描任务。
+3. API 将任务 ID 提交到 BullMQ。
+4. Worker 领取任务，读取已保存的源码版本，并调用 Python 扫描服务。
+5. 扫描服务通过内部隔离网络把源码交给独立 Runner。
+6. Runner 在独立容器中运行 Slither，返回标准化引擎结果。
+7. Worker 将引擎结果、漏洞、证据和任务状态写入 PostgreSQL。
 
-## Target data flow
+如果缺少编译器版本、版本不受支持、Runner 不可用或分析失败，系统必须明确记录阻塞或失败，不能伪装成扫描成功。
 
-1. Chain listeners discover deployments and source collectors retrieve verified source.
-2. The API/ingestion service records contract versions and enqueues scan tasks.
-3. Workers invoke isolated scanner runners.
-4. Engine output is normalized into a shared finding model.
-5. Findings are correlated by stable fingerprints and stored with evidence.
-6. Disclosure cases remain in a review queue until explicitly approved.
+## 目标数据流
 
-## Design constraints
+1. 链监听器发现新部署，源码采集器获取已验证源码。
+2. 接入服务记录合约版本并创建扫描任务。
+3. Worker 调用隔离扫描执行器。
+4. 各引擎结果转换为统一漏洞模型。
+5. 根据稳定指纹关联、去重并保存证据。
+6. 漏洞进入人工审核队列，审核通过后才能启动披露流程。
 
-- Do not count multiple engine alerts as independent vulnerabilities without correlation.
-- Keep raw engine output for auditability.
-- Mark source-unverified contracts clearly; do not claim source-level analysis when source is unavailable.
-- Pair WebSocket ingestion with reconnect and block backfill logic.
-- Run analysis tools with time, memory, filesystem, process, and network limits.
-- Keep concurrency low on small VPS instances.
+## 设计约束
+
+- 不得把多个引擎的相似告警直接当成多个独立漏洞。
+- 保留引擎原始输出，确保结果可追溯。
+- 未验证源码必须明确标记，不得声称已完成源码级分析。
+- WebSocket 监听必须配套断线重连和区块回溯。
+- 分析工具必须限制执行时间、内存、文件、进程和网络。
+- 小型 VPS 上应控制并发，避免扫描任务影响数据库和 API。

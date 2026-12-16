@@ -1,10 +1,14 @@
 from typing import Literal
-import shutil
+import os
 
+import httpx
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-app = FastAPI(title="ChainSentinel Scanner", version="0.3.0")
+app = FastAPI(title="ChainSentinel Scanner", version="0.4.0")
+RUNNER_URL = os.getenv("RUNNER_URL", "http://runner:8010").rstrip("/")
+RUNNER_TIMEOUT_SECONDS = float(os.getenv("RUNNER_TIMEOUT_SECONDS", "150"))
 
 
 class SourceFile(BaseModel):
@@ -37,7 +41,6 @@ class ScanRequest(BaseModel):
         total_bytes = sum(len(file.content.encode("utf-8")) for file in self.files)
         if total_bytes > 2 * 1024 * 1024:
             raise ValueError("source bundle exceeds 2 MiB")
-
         paths = [file.path for file in self.files]
         if len(paths) != len(set(paths)):
             raise ValueError("source bundle contains duplicate paths")
@@ -46,25 +49,68 @@ class ScanRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "scanner"}
+    runner_ready = False
+    try:
+        response = httpx.get(f"{RUNNER_URL}/health", timeout=2.0)
+        runner_ready = response.status_code == 200
+    except httpx.HTTPError:
+        pass
+    return JSONResponse(
+        status_code=200 if runner_ready else 503,
+        content={
+            "status": "ok" if runner_ready else "degraded",
+            "service": "scanner",
+            "runner": "ready" if runner_ready else "unavailable"
+        }
+    )
 
 
 @app.get("/api/v1/engines")
 def engines():
-    return {"data": [
-        {"id": "slither", "available": shutil.which("slither") is not None, "role": "primary-static"},
-        {"id": "aderyn", "available": shutil.which("aderyn") is not None, "role": "secondary-static"}
-    ]}
+    try:
+        response = httpx.get(f"{RUNNER_URL}/api/v1/engines", timeout=5.0)
+        response.raise_for_status()
+        inventory = response.json()
+        return {"data": [
+            {"id": "slither", "available": bool(inventory.get("slither")),
+             "version": inventory.get("slither_version"), "role": "primary-static"}
+        ]}
+    except httpx.HTTPError as error:
+        return {"data": [
+            {"id": "slither", "available": False, "role": "primary-static",
+             "error": str(error)}
+        ]}
 
 
 @app.post("/api/v1/scan")
 def scan(request: ScanRequest):
-    # Do not execute untrusted source in this service process. A dedicated,
-    # network-disabled sandbox runner with resource limits is required first.
-    return {
+    payload = {
         "chain": request.chain,
         "address": request.address.lower(),
-        "status": "not_implemented",
-        "findings": [],
-        "message": "Source bundle validated, but engine execution is blocked until the isolated runner is deployed."
+        "compiler_version": request.compiler_version,
+        "files": [item.model_dump() for item in request.files]
     }
+    try:
+        response = httpx.post(
+            f"{RUNNER_URL}/api/v1/run",
+            json=payload,
+            timeout=RUNNER_TIMEOUT_SECONDS
+        )
+        response.raise_for_status()
+        result = response.json()
+    except httpx.TimeoutException:
+        return {
+            "chain": request.chain, "address": request.address.lower(),
+            "status": "failed", "findings": [], "engines": [],
+            "message": "隔离扫描执行器响应超时。"
+        }
+    except httpx.HTTPError as error:
+        return {
+            "chain": request.chain, "address": request.address.lower(),
+            "status": "blocked", "findings": [], "engines": [],
+            "message": f"隔离扫描执行器不可用：{str(error)[:500]}"
+        }
+    result["chain"] = request.chain
+    result["address"] = request.address.lower()
+    result.setdefault("findings", [])
+    return result

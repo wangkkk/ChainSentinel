@@ -1,0 +1,62 @@
+from fastapi.testclient import TestClient
+
+from app.main import app, RunRequest, _parse_findings
+
+client = TestClient(app)
+ADDRESS = "0x0000000000000000000000000000000000000001"
+
+
+def payload():
+    return {
+        "chain": "base",
+        "address": ADDRESS,
+        "compiler_version": "0.8.30",
+        "files": [{"path": "src/Vault.sol", "content": "pragma solidity ^0.8.30; contract Vault {}"}],
+    }
+
+
+def test_health():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["service"] == "isolated-runner"
+
+
+def test_rejects_path_traversal():
+    body = payload()
+    body["files"][0]["path"] = "../outside.sol"
+    assert client.post("/api/v1/run", json=body).status_code == 422
+
+
+def test_rejects_bundle_without_solidity():
+    body = payload()
+    body["files"][0]["path"] = "README.md"
+    assert client.post("/api/v1/run", json=body).status_code == 422
+
+
+def test_blocks_unknown_compiler_without_executing():
+    body = payload()
+    body["compiler_version"] = "0.8.24"
+    response = client.post("/api/v1/run", json=body)
+    assert response.status_code == 200
+    assert response.json()["status"] == "blocked"
+    assert response.json()["engines"][0]["error"] == "unsupported_compiler_version"
+
+
+def test_parse_slither_detector_output():
+    from pathlib import Path
+    root = Path("/tmp/chainsentinel-test").resolve()
+    data = {"results": {"detectors": [{
+        "check": "reentrancy-eth",
+        "impact": "High",
+        "confidence": "High",
+        "description": "External call before state update",
+        "elements": [{"source_mapping": {
+            "filename_relative": "src/Vault.sol", "lines": [12, 13]
+        }}]
+    }]}}
+    findings = _parse_findings(data, root)
+    assert len(findings) == 1
+    assert findings[0]["ruleId"] == "reentrancy-eth"
+    assert findings[0]["severity"] == "high"
+    assert findings[0]["file"] == "src/Vault.sol"
+    assert findings[0]["line"] == 12

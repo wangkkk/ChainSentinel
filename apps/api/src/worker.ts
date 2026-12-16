@@ -5,9 +5,7 @@ import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { persistEngineResults } from "./findings-repository.js";
 
-interface ScanJob {
-  taskId: string;
-}
+interface ScanJob { taskId: string }
 
 const connection = new Redis(config.REDIS_URL, {
   maxRetriesPerRequest: null,
@@ -59,13 +57,12 @@ const worker = new Worker<ScanJob>(
           files,
           compiler_version: task.source_bundle.compilerVersion ?? null
         }),
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(160_000)
       });
-
       if (!response.ok) throw new Error(`Scanner returned HTTP ${response.status}`);
 
       const result = await response.json() as {
-        status?: string;
+        status?: "completed" | "blocked" | "failed";
         message?: string;
         engines?: Array<{
           engine: string; version?: string; status: "completed" | "skipped" | "failed";
@@ -73,10 +70,10 @@ const worker = new Worker<ScanJob>(
         }>
       };
 
-      if (result.status !== "completed") {
+      if (result.status === "blocked") {
         await db.query(
           "UPDATE scan_tasks SET status = 'blocked', finished_at = NOW(), error = $2 WHERE id = $1",
-          [job.data.taskId, result.message ?? `Scanner status: ${result.status ?? "unknown"}`]
+          [job.data.taskId, result.message ?? "Scan blocked by the execution environment."]
         );
         return;
       }
@@ -103,8 +100,11 @@ const worker = new Worker<ScanJob>(
           engines
         });
         await client.query(
-          "UPDATE scan_tasks SET status = 'completed', finished_at = NOW() WHERE id = $1",
-          [job.data.taskId]
+          `UPDATE scan_tasks
+           SET status = $2, finished_at = NOW(), error = $3
+           WHERE id = $1`,
+          [job.data.taskId, result.status === "failed" ? "failed" : "completed",
+            result.status === "failed" ? (result.message ?? "Scanner execution failed.") : null]
         );
         await client.query("COMMIT");
       } catch (error) {

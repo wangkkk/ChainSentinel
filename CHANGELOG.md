@@ -1,30 +1,27 @@
-# Changelog
+# 更新日志
 
-Notable changes are recorded here.
+项目重要变更记录。
 
-## [Unreleased] - 2026-12-16
+## 未发布 - 2026-12-16
 
-### Added
-- Canonical finding categories, engine-independent source-location fingerprints, transactional vulnerability/evidence persistence, and a task-scoped findings API.
-- API unit tests for category normalization, deterministic fingerprints, cross-engine matching, and source-version/location separation.
-- PostgreSQL-backed integration coverage for cross-engine deduplication, evidence provenance, severity selection, and transaction rollback.
-- Read-only JSON-RPC smoke checks for Ethereum, BNB Smart Chain, and Base mainnets.
-- CI PostgreSQL service for API integration tests.
-- Scanner API validation tests for source paths, duplicate files, bundle size, and address format.
-- PostgreSQL connection pool and startup migration runner with a versioned migration.
-- Transactional scan submission that stores contracts, source versions, and UUID task records.
-- Bounded source-bundle validation and SHA-256 source versioning.
-- BullMQ worker with task-state tracking, scanner-service integration, and retry handling.
-- Scan task status endpoint: `GET /api/v1/scans/{taskId}`.
-- Compose worker service and dependency health checks.
+### 新增
+- 漏洞标准分类、引擎无关指纹、事务性漏洞与证据持久化。
+- PostgreSQL 集成测试，覆盖跨引擎去重、证据来源、严重程度合并和事务回滚。
+- Ethereum、BNB Smart Chain、Base 主网只读 RPC 连通性检查。
+- 独立 Slither Runner 首版：独立容器、内部网络、非特权用户和资源限制。
+- Slither JSON 输出解析及统一 Finding 映射。
+- Runner 与扫描服务之间的内部 HTTP 调用。
+- Runner 单元测试和 CI 镜像构建步骤。
 
-### Changed
-- Concurrent fingerprint conflicts now preserve the highest reported severity and confidence.
-- Aderyn is no longer treated as a supported default engine because its upstream project has been retired and archived.
-- Scanner API accepts and validates source bundles but intentionally blocks execution until an isolated runner is available.
-- API health checks both PostgreSQL and Redis.
-- Scanner documentation distinguishes RPC connectivity checks from actual chain listeners and contract scanning.
+### 调整
+- 文档统一改为中文。
+- Aderyn 不再作为默认分析引擎依赖。
+- Runner 暂时固定 Slither 0.11.6 和 Solidity 0.8.30；编译器版本不匹配时明确阻塞。
+- Worker 区分阻塞任务和执行失败，并保留引擎失败结果。
 
-### Not implemented yet
-- Isolated Slither execution, maintained secondary analyzer integration, automated source acquisition, chain listeners, dashboard, and outbound notifications.
-- Full API/Worker/Scanner end-to-end tests and live container startup verification.
+### 尚未完成
+- Runner 镜像的真实构建与容器运行验证。
+- 已知漏洞合约的真实 Slither 检测验证。
+- API 到数据库的完整端到端扫描测试。
+- 复杂 Hardhat/Foundry 项目和多 Solidity 编译器版本支持。
+- 链监听、已验证源码采集、管理后台和披露通知。

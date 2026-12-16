@@ -1,51 +1,53 @@
-# API reference
+# API 接口文档
 
-Base URL: `http://localhost:3000`
+基础地址：`http://localhost:3000`
 
-## Health
+## 健康检查
 
 `GET /health`
 
-Returns API status and Redis/PostgreSQL connectivity. A degraded dependency returns HTTP 503.
+返回 API、Redis 和 PostgreSQL 的连接状态。依赖异常时返回 HTTP 503。
 
-## Supported chains
+## 支持的链
 
 `GET /api/v1/chains`
 
-Returns the initial chain catalogue. Entries are metadata only; chain ingestion is not enabled yet.
+返回当前链配置目录。该接口目前只返回元数据，不代表链监听已经启用。
 
-## Submit a scan task
+## 提交扫描任务
 
 `POST /api/v1/scans`
 
-The caller must provide source code explicitly. Explorer-based source acquisition is not implemented. A submitted bundle is stored as operator-provided source and is not marked as explorer-verified.
+调用方必须显式提供源码。区块浏览器自动获取源码的功能尚未实现。手动提交的源码仅作为用户提供的源码保存，不会被标记为浏览器已验证源码。
 
-Request:
+请求示例：
 
 ```json
 {
   "chain": "base",
   "address": "0x0000000000000000000000000000000000000000",
   "reason": "manual",
-  "compilerVersion": "0.8.24",
+  "compilerVersion": "0.8.30",
   "files": [
     {
       "path": "src/Example.sol",
-      "content": "pragma solidity ^0.8.24; contract Example {}"
+      "content": "pragma solidity ^0.8.30; contract Example {}"
     }
   ]
 }
 ```
 
-- `chain`: `ethereum`, `bsc`, or `base`
-- `address`: 20-byte EVM address
-- `reason`: `manual`, `deployment`, or `rescan` (defaults to `manual`)
-- `compilerVersion`: optional compiler version string
-- `files`: 1–100 relative source paths and UTF-8 contents; total bundle limit is 2 MiB
+参数说明：
 
-Absolute paths, dot-segments, duplicate paths, oversized files, and unknown fields are rejected.
+- `chain`：`ethereum`、`bsc` 或 `base`。
+- `address`：20 字节 EVM 地址。
+- `reason`：`manual`、`deployment` 或 `rescan`，默认是 `manual`。
+- `compilerVersion`：可选的 Solidity 编译器版本。
+- `files`：1–100 个相对路径源码文件，内容使用 UTF-8 编码，总大小不得超过 2 MiB。
 
-Returns HTTP 202 after the contract, source version, and scan task have been persisted and the BullMQ job has been accepted:
+绝对路径、路径穿越、重复路径、超大文件和未知字段都会被拒绝。
+
+当合约、源码版本、扫描任务已保存且 BullMQ 接收任务后，返回 HTTP 202：
 
 ```json
 {
@@ -58,27 +60,27 @@ Returns HTTP 202 after the contract, source version, and scan task have been per
 }
 ```
 
-## Get scan task status
+## 查询扫描任务
 
 `GET /api/v1/scans/{taskId}`
 
-Returns the persisted task status and timestamps. Status values are:
+返回任务状态和时间信息。状态说明：
 
-- `queued`: persisted and waiting for a worker
-- `running`: worker has claimed the task
-- `completed`: scanner returned completed engine results
-- `blocked`: source was accepted, but safe engine execution is unavailable or prerequisites are missing
-- `failed`: an infrastructure or processing error occurred
-- `cancelled`: reserved for future cancellation support
+- `queued`：任务已保存，等待 Worker 处理。
+- `running`：Worker 已领取任务。
+- `completed`：扫描服务返回已完成的引擎结果。
+- `blocked`：缺少安全执行条件或当前环境不支持该任务。
+- `failed`：基础设施或扫描处理发生错误。
+- `cancelled`：为后续取消功能预留。
 
-A queued response is not evidence that a scan completed. In the current milestone, the scanner deliberately returns `not_implemented`, so valid tasks will end in `blocked` until the isolated runner is available.
+任务进入队列不代表扫描已经完成。
 
-## Get normalized findings
+## 查询标准化漏洞
 
 `GET /api/v1/scans/{taskId}/findings`
 
-Returns normalized vulnerabilities detected by the task, ordered by severity, with evidence grouped from the engine runs belonging to that task. Each evidence item retains its engine, engine version, rule ID, source location, snippet, and raw finding when supplied.
+返回指定任务发现的标准化漏洞，按严重程度排序，并附带该任务产生的引擎证据。证据保留引擎名称、版本、规则 ID、源码位置、代码片段和原始 Finding。
 
-Findings are deduplicated across engines using a fingerprint derived from chain, contract address, source hash, canonical vulnerability category, normalized source path, and source line. Engine-specific rule IDs are stored as evidence provenance and do not define vulnerability identity.
+不同引擎的结果通过链、合约地址、源码哈希、标准漏洞类别、规范化源码路径和行号生成的指纹进行归并。引擎专属规则 ID 只用于证据溯源，不决定漏洞身份。
 
-This endpoint returns an empty array until an engine actually reports findings. The current scanner still does not execute Slither or Aderyn, so adding this persistence layer does not mean real vulnerability scanning is available.
+如果引擎没有报告漏洞，该接口返回空数组。静态扫描没有发现问题，不代表合约绝对安全。

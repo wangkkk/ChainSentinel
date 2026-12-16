@@ -1,37 +1,38 @@
-# Development setup
+# 开发环境搭建
 
-## Requirements
+## 环境要求
 
-- Docker Engine and Docker Compose plugin
-- Node.js 22 or later and pnpm 9.15.5 for local development
-- Python 3.12 for scanner development
+- Docker Engine 和 Docker Compose 插件。
+- 本地开发需要 Node.js 22 或更高版本，以及 pnpm 9.15.5。
+- Python 3.12。
+- 构建隔离 Runner 镜像需要能够访问 Python 包源和 Solidity 编译器下载源。
 
-## Start with Docker
+## 使用 Docker 启动
 
-1. Copy `.env.example` to `.env`.
-2. Change `POSTGRES_PASSWORD` in `.env`.
-3. Run:
+1. 将 `.env.example` 复制为 `.env`。
+2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。
+3. 执行：
 
    ```bash
    docker compose -f deploy/docker-compose.yml up --build
    ```
 
-4. Verify:
-   - API: `GET http://localhost:3000/health`
-   - Scanner: `GET http://localhost:8000/health`
-   - Engine inventory: `GET http://localhost:8000/api/v1/engines`
+4. 检查以下地址：
+   - API：`GET http://localhost:3000/health`
+   - 扫描服务：`GET http://localhost:8000/health`
+   - 引擎信息：`GET http://localhost:8000/api/v1/engines`
 
-Compose starts PostgreSQL, Redis, the API, the queue worker, and the Python scanner. The API applies database migrations before it starts accepting requests. The worker starts after the API health check succeeds.
+Compose 会启动 PostgreSQL、Redis、API、Worker、Python 扫描服务和隔离 Runner。Runner 不对宿主机发布端口，只连接内部隔离网络；它不挂载 Docker Socket，容器启用只读根文件系统、临时文件系统、丢弃 Linux capabilities、禁止提权以及 CPU/内存/进程限制。
 
-## Submit a source bundle
+## 提交源码包
 
-Use `POST /api/v1/scans` with a chain, contract address, and one or more source files. The API persists the contract/version/task and queues the UUID task. Poll `GET /api/v1/scans/{taskId}` for its state.
+使用 `POST /api/v1/scans` 提交链、合约地址、编译器版本和源码文件。API 保存合约、源码版本和任务，并将 UUID 任务放入队列。通过 `GET /api/v1/scans/{taskId}` 查询执行状态。
 
-The current scanner intentionally does not execute source code. The worker records the task as `blocked` until an isolated, network-disabled execution runner with resource limits is available. Do not treat a blocked task as a completed security scan.
+当前 Runner 只预装 Solidity 0.8.30。缺少编译器版本或版本不匹配时会返回阻塞状态，不会自动下载编译器。其他版本需要经过评估后再加入镜像。
 
-## Run API locally
+## 本地运行 API
 
-Start PostgreSQL and Redis, configure `DATABASE_URL` and `REDIS_URL`, then run:
+启动 PostgreSQL 和 Redis，配置 `DATABASE_URL` 与 `REDIS_URL`，然后执行：
 
 ```bash
 corepack enable
@@ -39,17 +40,19 @@ pnpm install
 pnpm dev:api
 ```
 
-In a second terminal, run the worker with the same environment and `SCANNER_URL`:
+在另一个终端使用相同环境变量启动 Worker：
 
 ```bash
 pnpm --filter @chainsentinel/api dev:worker
 ```
 
-## Conventions
+本地还需要单独启动 Python 扫描服务，并配置 `RUNNER_URL` 指向隔离 Runner。
 
-- Validate inputs at service boundaries.
-- Keep chain-specific logic out of generic API handlers.
-- Never execute untrusted Solidity source in the API or scanner service process.
-- Each scanner engine must have an adapter and emit the shared normalized result shape.
-- Add tests and update documentation with every meaningful feature.
-- Develop on `develop`; merge reviewed, working increments into `main`.
+## 开发约定
+
+- 在服务边界校验输入。
+- 链相关逻辑不要散落在通用 API 处理器中。
+- 不得在 API 或扫描服务进程中执行不可信 Solidity 源码。
+- 每个扫描引擎都应实现独立适配器，并输出统一结果结构。
+- 新增功能必须配套单元测试、集成测试和中文文档。
+- 所有开发先提交到 `develop`，经过审查和验证后再合并到 `main`。

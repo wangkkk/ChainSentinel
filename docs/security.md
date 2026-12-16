@@ -1,24 +1,30 @@
-# Security and responsible disclosure
+# 安全原则与负责任披露
 
-ChainSentinel is a defensive monitoring and disclosure-management project.
+ChainSentinel 是用于防御性监控和负责任漏洞披露的项目。
 
-## Safe operating rules
+## 安全运行要求
 
-- Do not exploit vulnerabilities on public contracts or attempt to access funds.
-- Do not submit transactions intended to trigger or prove an exploit on a live network.
-- Keep analysis isolated and resource-limited.
-- Treat unverified source as unavailable evidence, not proof of safety.
-- Validate project ownership and contact channels before disclosure.
-- Keep outbound notification disabled until an operator explicitly enables it.
-- Require human approval for disclosure content and recipient selection.
-- Record scan provenance, reviewer decisions, and notification attempts.
+- 不得利用公开合约漏洞，不得尝试访问或转移资产。
+- 不得在主网上发送用于触发或证明漏洞的交易。
+- 分析工具必须运行在隔离且有资源限制的环境中。
+- 未验证源码只能视为证据缺失，不能据此判断合约安全。
+- 披露前必须核实项目归属和联系人渠道。
+- 未经操作人员明确启用，不得发送外部通知。
+- 漏洞内容和接收对象必须经过人工审批。
+- 记录扫描来源、审核决定和通知尝试，保证审计可追溯。
 
-## Intended disclosure workflow
+## 计划中的披露流程
 
-Finding detected → evidence checked → duplicate check → severity/confidence reviewed → project contact verified → disclosure draft approved → notification sent → case tracked.
+发现漏洞 → 核对证据 → 检查重复问题 → 审核严重程度和置信度 → 核实项目联系人 → 审批披露内容 → 发送通知 → 跟踪处理进度。
 
-No automatic vulnerability email or Telegram message is implemented in this milestone.
+当前版本尚未实现自动邮件或 Telegram 通知。
 
-## Current API exposure
+## 当前 API 暴露风险
 
-The API currently has no authentication or authorization layer. Keep it on a trusted development network or behind an access-controlled reverse proxy. Do not expose the scan submission endpoint directly to the public internet. Source-bundle size limits are not a substitute for request authentication, rate limiting, or abuse protection.
+API 目前没有身份认证和授权机制。只能部署在可信开发网络中，或放在具备访问控制的反向代理之后。不要将扫描任务提交接口直接暴露到公网。源码大小限制不能替代身份认证、速率限制和滥用防护。
+
+## 隔离执行器边界
+
+Runner 与普通 API/扫描服务分离，不挂载 Docker Socket，且只连接 Docker 内部网络。容器设置只读根文件系统、临时目录、非特权用户、丢弃 capabilities、禁止提权以及 CPU、内存和进程数量限制。
+
+这些措施降低了风险，但不能等同于经过专业安全审计的沙箱。部署到生产环境前，还需要验证宿主机内核隔离、容器运行时配置、资源限制是否生效，并评估更强隔离方案（例如独立 VM）。

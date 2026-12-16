@@ -1,45 +1,55 @@
-# Scanning pipeline
+# 智能合约扫描流程
 
-## Engine strategy
+## 引擎策略
 
-1. Validate source and compiler metadata.
-2. Run Slither as the primary static analyzer in an isolated runner.
-3. Apply ChainSentinel custom rules.
-4. Evaluate maintained secondary analyzers before adding them to the default engine set.
-5. Trigger deeper analysis such as Mythril based on risk and available compiler/build metadata.
-6. Use Foundry/Echidna only where a suitable harness and explicit security properties exist.
-7. Correlate findings and assess confidence before review.
+1. 校验源码包、文件路径和编译器元数据。
+2. 在隔离执行器中运行 Slither，作为第一阶段主要静态分析引擎。
+3. 增加 ChainSentinel 自定义规则。
+4. 评估仍在维护的第二分析引擎，确认兼容性后再加入默认引擎集合。
+5. 根据风险和编译元数据，按需触发 Mythril 等深度分析。
+6. 只有在具备合适测试 Harness 和明确安全属性时，才使用 Foundry/Echidna。
+7. 对多引擎结果进行关联、去重和置信度评估，再进入人工审核。
 
-Aderyn was previously considered as the second static analyzer. Its upstream project was retired and archived in November 2026, so fresh installations and ongoing security updates are no longer supported. It is not a required dependency. Existing historical results may still be ingested through a compatibility adapter, but the project must not depend on Aderyn for new deployments.
+Aderyn 已不再作为默认引擎依赖。新部署不应依赖已归档且不再持续维护的项目。
 
-## Engine adapter contract
+## 引擎适配器约定
 
-Every adapter should report engine name/version, execution status, duration, normalized findings, rule ID, severity, confidence, source location where available, stable fingerprint, concise evidence, and a reference to raw output. A missing executable or unsupported compiler must be reported as a skipped/blocked engine, never as a successful empty scan.
+每个引擎需要返回名称、版本、执行状态、耗时、标准化漏洞、规则 ID、严重程度、置信度、源码位置、稳定指纹、证据和原始输出引用。缺少可执行文件或编译器版本不支持时，必须返回跳过或阻塞状态，不能伪装成扫描成功且零漏洞。
 
-## Resource and safety requirements
+## 隔离与资源限制
 
-- Execute tools in isolated containers/workspaces, never in the API or scanner service process.
-- Enforce wall-clock timeout, memory, CPU, process-count, output-size, and disk limits.
-- Disable outbound network access during analysis.
-- Treat submitted source files and build metadata as untrusted input.
-- Do not run exploit transactions against public contracts or attempt to access funds.
-- Fuzzing requires a controlled local fork or test harness and explicit safety constraints.
-- No findings does not mean a contract is safe.
+- 分析工具必须在独立 Runner 容器中执行，不得运行在 API 或普通扫描服务进程中。
+- 限制墙钟时间、CPU、内存、进程数、输出大小和磁盘使用。
+- Runner 只连接 Docker 内部网络，不允许访问外部网络。
+- 所有源码文件和构建元数据都视为不可信输入。
+- 不得对公开合约执行利用交易或尝试访问资金。
+- 模糊测试必须使用受控本地分叉或专用测试 Harness，并定义安全属性。
+- 没有发现漏洞不代表合约绝对安全。
 
-## Current implementation
+## 当前实现
 
-The API accepts a bounded source bundle, validates relative file paths, hashes the bundle, and persists it as a contract version. The BullMQ worker loads the stored version and calls the Python scanner service. The worker persists task state and marks a task `blocked` when the scanner cannot execute it.
+API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务再通过内部隔离网络调用 Runner。
 
-The Python service validates the request shape, canonical relative paths, duplicate paths, and bundle size. Pytest coverage exercises the health endpoint, engine inventory, valid submissions, invalid addresses, path traversal, duplicate paths, Windows absolute paths, and oversized bundles. It does not execute Slither yet. The isolated runner and real engine adapters remain unimplemented. This is a safe pipeline skeleton, not yet a functioning vulnerability scanner.
+Runner 是独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Runner 当前固定预装 Slither 0.11.6 和 solc 0.8.30；仅当提交的编译器版本匹配时执行。其他版本会明确阻塞，不会自动联网下载编译器。
 
-## Finding normalization and provenance
+Slither 输出会转换为统一 Finding 结构，保留规则 ID、描述、严重程度、置信度、源码位置和原始 JSON。编译失败、超时、输出超限和 Runner 不可用均会返回明确状态，不会当作零漏洞。
 
-Engine findings are converted into a shared representation before persistence. The canonical category is inferred from rule identifiers and finding text; the engine's own rule ID remains attached to its evidence. A stable SHA-256 fingerprint uses the chain, contract address, source bundle hash, canonical vulnerability category, normalized file path, and source line. This lets different engines report the same category at the same source location without creating duplicate vulnerability records.
+## 当前限制
 
-Each engine run is stored separately. Its findings upsert the normalized vulnerability and add an evidence record containing the engine/rule provenance, source range, snippet, and raw finding. The engine results, vulnerabilities, evidence, and task completion state are committed in one transaction.
+- 目前只有 Slither 一个实际引擎，不具备多引擎交叉验证。
+- 当前只预装一个 Solidity 编译器版本，无法覆盖其他编译版本。
+- 对复杂 Hardhat/Foundry 项目、依赖导入、Remappings 和特殊构建配置仍需增加适配。
+- Runner 容器隔离措施尚待实际 Docker 启动和运行验证，不应视为已通过安全审计。
+- 当前归一化分类和指纹是初步规则，不等同于语义级漏洞根因分析。
 
-PostgreSQL integration coverage verifies cross-engine deduplication, evidence provenance, highest-severity selection, and transaction rollback. This remains an initial normalization layer, not a complete semantic equivalence engine. Category inference is rule/text based and does not prove that differently located findings share the same root cause.
+## 漏洞归一化与证据
 
-## Chain connectivity checks
+引擎 Finding 在写入数据库前转换为共享结构。漏洞类别根据规则 ID 和描述初步推断；引擎规则 ID 保留在证据中。SHA-256 指纹使用链、合约地址、源码包哈希、标准漏洞类别、规范化文件路径和源码行号计算。
 
-CI performs read-only JSON-RPC smoke checks against Ethereum, BNB Smart Chain, and Base mainnets. It verifies the reported chain ID and that a block height is returned. These checks verify RPC reachability only; they do not deploy contracts, exercise application methods, discover new deployments, or prove the chain listener is implemented.
+每次引擎运行单独保存。引擎结果会更新标准漏洞记录，并添加包含引擎规则、源码范围、代码片段和原始 Finding 的证据记录。引擎结果、漏洞、证据和任务最终状态在同一事务中提交。
+
+PostgreSQL 集成测试已覆盖跨引擎去重、证据来源、严重程度选择和事务回滚。这仍是初步归一化机制，不能保证不同位置的告警一定属于同一个根因。
+
+## 链连接测试
+
+CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查，验证链 ID 和区块高度。这只能证明 RPC 可连接，不代表链监听、合约发现或漏洞扫描已经实现。
