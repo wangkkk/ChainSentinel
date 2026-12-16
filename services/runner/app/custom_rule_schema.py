@@ -7,6 +7,8 @@ CONFIDENCES = {"high", "medium", "low"}
 MATCH_KEYS = {
     "member_access": {"type", "base", "member"},
     "function_call": {"type", "name"},
+    "function_visibility": {"type", "visibility"},
+    "modifier_usage": {"type", "name"},
 }
 
 
@@ -36,7 +38,7 @@ def validate_rule(rule: dict) -> dict:
         raise ValueError("rule match must be an object")
     kind = match.get("type")
     if kind not in MATCH_KEYS:
-        raise ValueError("match type must be member_access or function_call")
+        raise ValueError("unsupported match type")
     if set(match) - MATCH_KEYS[kind]:
         raise ValueError("rule match contains unsupported fields")
     normalized_match = {"type": kind}
@@ -45,11 +47,21 @@ def validate_rule(rule: dict) -> dict:
         if not IDENTIFIER_PATTERN.fullmatch(base) or not IDENTIFIER_PATTERN.fullmatch(member):
             raise ValueError("member_access requires valid base and member identifiers")
         normalized_match.update({"base": base, "member": member})
-    else:
+    elif kind == "function_call":
         function_name = str(match.get("name", ""))
         if not IDENTIFIER_PATTERN.fullmatch(function_name):
             raise ValueError("function_call requires a valid function name")
         normalized_match["name"] = function_name
+    elif kind == "function_visibility":
+        visibility = str(match.get("visibility", "")).lower()
+        if visibility not in {"public", "external", "internal", "private"}:
+            raise ValueError("function_visibility requires public, external, internal or private")
+        normalized_match["visibility"] = visibility
+    else:
+        modifier_name = str(match.get("name", ""))
+        if not IDENTIFIER_PATTERN.fullmatch(modifier_name):
+            raise ValueError("modifier_usage requires a valid modifier name")
+        normalized_match["name"] = modifier_name
     return {
         "id": rule_id, "name": name, "description": description,
         "category": category, "severity": severity, "confidence": confidence,
