@@ -30,7 +30,7 @@ export async function sendFindingAlerts(input: {
   ).join("\n\n");
   const suffix = findings.length > 10 ? `\n\n…and ${findings.length - 10} more finding(s).` : "";
   const text = `ChainSentinel detected ${findings.length} new finding(s).\nChain ID: ${input.chain}\nContract: ${input.address}\n\n${details}${suffix}`;
-  const recipients = settings.ALERT_EMAIL_TO.split(/[;,]/).map(value => value.trim()).filter(value => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)).slice(0, 10);
+  const recipients = settings.ALERT_EMAIL_TO.split(/[;,]/).map(value => value.trim()).filter(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)).slice(0, 10);
 
   if (recipients.length && settings.RESEND_API_KEY && settings.EMAIL_FROM) {
     try {
