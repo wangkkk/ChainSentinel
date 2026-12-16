@@ -1,12 +1,13 @@
 # 配置说明
 
-将 `.env.example` 复制为 `.env`。不要把真实凭据或 RPC API Key 提交到 Git。
+将 `.env.example` 复制为 `.env`。不要把真实凭据或 RPC API Key 提交到 Git。生产环境必须设置 `NODE_ENV=production` 和至少 32 个字符的随机 `API_ACCESS_TOKEN`；开发环境留空时不启用认证。
 
 | 配置项 | 默认值 | 用途 |
 |---|---|---|
 | NODE_ENV | development | 运行环境 |
 | API_HOST | 0.0.0.0 | API 监听地址 |
 | API_PORT | 3000 | API 端口 |
+| API_ACCESS_TOKEN | 空 | 服务级 Bearer Token；生产环境必须设置至少 32 个字符的随机密钥 |
 | POSTGRES_PASSWORD | change-me | 本地 PostgreSQL 密码，部署前必须修改 |
 | DATABASE_URL | 本地 PostgreSQL 地址 | PostgreSQL 连接字符串 |
 | REDIS_URL | redis://redis:6379 | Redis 连接地址 |
@@ -35,7 +36,7 @@
 | MYTHRIL_RUNNER_TIMEOUT_SECONDS | 220 | Scanner 等待 Mythril Runner 的超时秒数 |
 | MYTHRIL_TIMEOUT_SECONDS | 180 | Mythril 单次符号执行超时秒数 |
 
-Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
+Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。Web 管理后台通过服务端代理调用 API，并将同一个 Token 作为 `CHAIN_SENTINEL_API_TOKEN` 使用，不会把密钥暴露给浏览器。默认地址为 `http://localhost:3001`。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
 Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
