@@ -65,20 +65,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
-      rpc-mock:
-    image: node:22-alpine
-    profiles: ["test"]
-    working_dir: /workspace
-    volumes:
-      - ../scripts:/workspace/scripts:ro
-    command: ["node","/workspace/scripts/mock-rpc.mjs"]
-    healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:8545').then(r=>process.exit(r.status===405?0:1)).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-  scanner:
+      scanner:
         condition: service_healthy
     restart: unless-stopped
   discovery-worker:
@@ -95,6 +82,19 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    restart: unless-stopped
+  rpc-mock:
+    image: node:22-alpine
+    profiles: ["test"]
+    working_dir: /workspace
+    volumes:
+      - ../scripts:/workspace/scripts:ro
+    command: ["node","/workspace/scripts/mock-rpc.mjs"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8545').then(r=>process.exit(r.status===405?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
   scanner:
     image: python:3.12-slim
