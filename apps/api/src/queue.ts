@@ -8,11 +8,10 @@ export const redis = new Redis(config.REDIS_URL, {
 });
 
 const defaultJobOptions = {
-  connection: redis,
   attempts: 3,
-    backoff: { type: "exponential", delay: 5000 },
-    removeOnComplete: { age: 86400, count: 1000 },
-    removeOnFail: { age: 604800, count: 5000 }
+  backoff: { type: "exponential" as const, delay: 5000 },
+  removeOnComplete: { age: 86400, count: 1000 },
+  removeOnFail: { age: 604800, count: 5000 }
 };
 
 export const scanQueue = new Queue(config.SCAN_QUEUE_NAME, { connection: redis, defaultJobOptions });
