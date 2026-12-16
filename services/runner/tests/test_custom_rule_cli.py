@@ -68,3 +68,11 @@ def test_run_rejects_workspace_without_solidity_files(tmp_path):
 
     with pytest.raises(ValueError, match="No Solidity source files"):
         custom.run(tmp_path, [rule()])
+
+
+def test_member_access_rule_falls_back_to_typed_ir_variable_reads():
+    fake_node = SimpleNamespace(
+        variables_read=["tx.origin", "owner"],
+        irs=[]
+    )
+    assert custom.matches(None, rule(), fake_node)

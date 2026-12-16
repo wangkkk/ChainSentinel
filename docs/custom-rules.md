@@ -16,7 +16,7 @@
 }
 ```
 
-例如可匹配 `tx.origin`。同样可以配置 `block.timestamp`、`block.prevrandao` 等成员访问。
+例如可匹配 `tx.origin`。同样可以配置 `block.timestamp`、`block.prevrandao` 等成员访问。执行器会遍历嵌套表达式；对于 `require`、`assert` 等经 Slither 转换为 IR 的语句，还会检查 IR 中精确的变量读取，避免只看 CFG 顶层表达式造成漏检。
 
 ### function_call
 

@@ -59,7 +59,7 @@ def called_name(expression) -> str | None:
     return str(called).split(".")[-1].split("(")[0].strip()
 
 
-def matches(expression, rule: dict) -> bool:
+def matches(expression, rule: dict, node=None) -> bool:
     match = rule["match"]
     if match["type"] == "member_access":
         for item in walk_expression(expression):
@@ -70,12 +70,33 @@ def matches(expression, rule: dict) -> bool:
             base = getattr(item, "expression", None)
             if str(base).strip() == match["base"]:
                 return True
+
+        # Some Solidity constructs (notably require/assert) are lowered into
+        # Slither IR before the expression tree is exposed on the CFG node.
+        # Check the IR's typed variable reads as a second, exact-name source.
+        expected = f"{match['base']}.{match['member']}"
+        if node is not None:
+            for variable in getattr(node, "variables_read", []) or []:
+                if str(variable).strip() == expected:
+                    return True
+            for operation in getattr(node, "irs", []) or []:
+                for variable in getattr(operation, "read", []) or []:
+                    if str(variable).strip() == expected:
+                        return True
         return False
+
     expected = match["name"]
-    return any(
+    if any(
         type(item).__name__ == "CallExpression" and called_name(item) == expected
         for item in walk_expression(expression)
-    )
+    ):
+        return True
+    if node is not None:
+        return any(
+            str(getattr(operation, "function", "")).split(".")[-1] == expected
+            for operation in (getattr(node, "irs", []) or [])
+        )
+    return False
 
 
 def source_location(node, root: Path) -> tuple[str, int | None, int | None]:
@@ -120,10 +141,10 @@ def run(project_root: Path, rules: list[dict]) -> list[dict]:
             for function in functions:
                 for node in function.nodes:
                     expression = getattr(node, "expression", None)
-                    if expression is None:
+                    if expression is None and not getattr(node, "irs", None):
                         continue
                     for rule in normalized_rules:
-                        if not matches(expression, rule):
+                        if not matches(expression, rule, node):
                             continue
                         file_path, line, end_line = source_location(node, project_root)
                         key = (rule["id"], contract.name, function.name, file_path, line)
