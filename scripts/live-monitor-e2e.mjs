@@ -1,4 +1,5 @@
 const api = process.env.API_URL ?? "http://127.0.0.1:3000";
+const authHeaders = process.env.API_ACCESS_TOKEN ? { authorization: `Bearer ${process.env.API_ACCESS_TOKEN}` } : {};
 const contract = "0x3333333333333333333333333333333333333333";
 
 async function waitFor(check, description, timeoutMs = 45_000) {
