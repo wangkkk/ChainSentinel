@@ -7,7 +7,7 @@
 | 功能 | 状态 | 验证范围 / 限制 |
 |---|---|---|
 | Fastify API、PostgreSQL、Redis/BullMQ | 已实现 | CI 构建、类型检查、数据库集成测试 |
-| Slither 静态分析 | 已实现 | 隔离容器、真实 Solidity fixture |
+| Slither 静态分析 | 已实现，待编译器矩阵 CI 验证 | 隔离容器、真实 Solidity fixture；支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.30 |
 | Wake 第二静态分析引擎 | 已实现 | 独立隔离容器、真实 detector smoke test |
 | Mythril 深度分析 | 已实现，待最新 CI 复验 | 独立可选容器、tx.origin / SWC-115 符号执行样例 |
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
@@ -50,7 +50,7 @@
 
 ## 当前限制
 
-- Slither、Wake 和 Mythril 当前固定使用 Solidity 0.8.30；不匹配时会跳过或阻塞。
+- Wake、Mythril 和 Foundry/Echidna 当前固定使用 Solidity 0.8.30；Slither/自定义 AST Runner 支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.30。未预装的版本会明确阻塞，不会使用不匹配的编译器。
 - RPC 的 trace 方法并非所有供应商都支持，工厂内部 CREATE/CREATE2 的发现完整度取决于 RPC 能力。
 - CI 主网测试只读查询链 ID 和区块高度，不会发送交易。
 - 静态分析结果不能替代人工审计，也不能证明合约不存在漏洞。
