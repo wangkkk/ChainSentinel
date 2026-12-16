@@ -18,7 +18,7 @@
 | Wake Runner | 隔离运行 Wake | 已实现 |
 | Mythril Runner | 对指定源码入口执行符号执行 | 独立可选容器；默认关闭 |
 | Foundry/Echidna Runner | 执行用户提交的 Foundry 测试和 Echidna 属性 Harness | 独立内部网络容器；无外网、FFI 禁用、资源受限 |
-| 自定义规则执行器 | 基于 Solidity AST 匹配声明式规则 | 在 Slither Runner 内隔离执行，支持 member_access 和 function_call |
+| 自定义规则执行器 | 基于 Solidity AST 匹配声明式规则 | 在 Slither Runner 内隔离执行，支持 member_access、function_call、function_visibility 和 modifier_usage |
 | Next.js 管理后台 | 总览、合约、漏洞、扫描、发现、深度测试、规则、账号、审计和导出 | 已实现 |
 | 认证与账号安全 | scrypt 密码、HttpOnly 会话、RBAC、登录限速、TOTP MFA、邮箱验证 | 已实现 |
 | 通知发送 | 管理员显式触发 Resend 邮件和 Telegram Bot 消息 | 已实现；不自动向外部项目披露漏洞 |
