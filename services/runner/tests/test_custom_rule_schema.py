@@ -82,3 +82,25 @@ def test_matches_ast_function_call():
     rule["match"] = {"type": "function_call", "name": "delegatecall"}
     expression = CallExpression(MemberAccess(Identifier("target"), "delegatecall"))
     assert matches(expression, validate_rule(rule))
+
+
+def test_valid_function_visibility_rule_is_normalized():
+    rule = valid_rule()
+    rule["match"] = {"type": "function_visibility", "visibility": "external"}
+    assert validate_rule(rule)["match"] == {"type": "function_visibility", "visibility": "external"}
+
+
+def test_valid_modifier_usage_rule_is_normalized():
+    rule = valid_rule()
+    rule["match"] = {"type": "modifier_usage", "name": "onlyOwner"}
+    assert validate_rule(rule)["match"] == {"type": "modifier_usage", "name": "onlyOwner"}
+
+
+def test_rejects_invalid_function_visibility():
+    rule = valid_rule()
+    rule["match"] = {"type": "function_visibility", "visibility": "unknown"}
+    try:
+        validate_rule(rule)
+        assert False, "expected invalid visibility to fail"
+    except ValueError as error:
+        assert "function_visibility" in str(error)
