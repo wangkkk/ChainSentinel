@@ -46,7 +46,7 @@ testCase("sends a Telegram message to the explicitly supplied chat", async () =>
     botToken: "test-bot-token", chatId: "chat-123", text: "Operator-approved message"
   }, fetcher);
   assert.equal(result.messageId, 77);
-  assert.equal(requestUrl, "https://api.telegram.org/bot-test-bot-token/sendMessage");
+  assert.equal(requestUrl, "https://api.telegram.org/bottest-bot-token/sendMessage");
   assert.deepEqual(requestBody, {
     chat_id: "chat-123", text: "Operator-approved message", disable_web_page_preview: true
   });
