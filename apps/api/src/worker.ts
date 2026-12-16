@@ -1,5 +1,5 @@
 import { Worker } from "bullmq";
-import IORedis from "ioredis";
+import { Redis } from "ioredis";
 import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 
@@ -7,7 +7,7 @@ interface ScanJob {
   taskId: string;
 }
 
-const connection = new IORedis(config.REDIS_URL, {
+const connection = new Redis(config.REDIS_URL, {
   maxRetriesPerRequest: null,
   enableReadyCheck: true
 });
