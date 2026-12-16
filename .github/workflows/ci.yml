@@ -20,6 +20,11 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @chainsentinel/api typecheck
       - run: pnpm --filter @chainsentinel/api build
+      - name: Install scanner test dependencies
+        run: python -m pip install -r services/scanner/requirements-dev.txt
+      - name: Run scanner tests
+        working-directory: services/scanner
+        run: python -m pytest -q
       - name: Validate scanner Python syntax
         run: python -m compileall -q services/scanner/app
       - name: Validate Docker Compose configuration
