@@ -14,10 +14,41 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.custom_rule_schema import validate_rule
 
 app = FastAPI(title="ChainSentinel Isolated Runner", version="0.1.0")
-SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+SUPPORTED_SOLC_VERSIONS = {
+    version.strip() for version in os.getenv(
+        "SUPPORTED_SOLC_VERSIONS", "0.4.26,0.5.17,0.6.12,0.7.6,0.8.0,0.8.30"
+    ).split(",") if version.strip()
+}
 TIMEOUT_SECONDS = int(os.getenv("SLITHER_TIMEOUT_SECONDS", "120"))
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 CUSTOM_RULE_TIMEOUT_SECONDS = int(os.getenv("CUSTOM_RULE_TIMEOUT_SECONDS", "90"))
+
+
+def normalize_solc_version(value: str | None) -> str | None:
+    if not value:
+        return None
+    match = re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-fA-F]+)?", value.strip())
+    return match.group(1) if match else None
+
+
+def select_solc_version(version: str) -> tuple[bool, str | None]:
+    home = os.getenv("HOME", "/home/runner")
+    env = {
+        **os.environ,
+        "HOME": home,
+        "PATH": f"{home}/.solc-select:" + os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "TMPDIR": "/tmp"
+    }
+    try:
+        selected = subprocess.run(
+            ["solc-select", "use", version], capture_output=True, text=True,
+            timeout=20, check=False, env=env
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return False, str(error)[:500]
+    if selected.returncode != 0:
+        return False, (selected.stderr or selected.stdout or "solc-select failed")[-1000:]
+    return True, None
 
 
 class SourceFile(BaseModel):
@@ -146,7 +177,7 @@ def engines():
         solc = subprocess.run(["solc", "--version"], capture_output=True, text=True, timeout=5, check=True).stdout
     except (OSError, subprocess.SubprocessError) as error:
         return {"slither": False, "error": str(error)}
-    return {"slither": True, "slither_version": version, "solc_version": solc.splitlines()[-1] if solc else "unknown"}
+    return {"slither": True, "slither_version": version, "solc_version": solc.splitlines()[-1] if solc else "unknown", "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}
 
 
 @app.post("/api/v1/run")
@@ -157,12 +188,17 @@ def run_slither(request: RunRequest):
             "engines": [{"engine": "slither", "status": "skipped", "findings": [], "duration_ms": 0,
                          "error": "compiler_version_missing"}]
         }
-    if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", request.compiler_version):
+    compiler_version = normalize_solc_version(request.compiler_version)
+    if compiler_version not in SUPPORTED_SOLC_VERSIONS:
         return {
-            "status": "blocked", "message": f"当前隔离执行器仅预装 solc {SUPPORTED_SOLC}，不会使用不匹配的编译器。",
+            "status": "blocked", "message": f"当前隔离执行器未预装 solc {request.compiler_version}，不会使用不匹配的编译器。",
             "engines": [{"engine": "slither", "status": "skipped", "findings": [], "duration_ms": 0,
                          "error": "unsupported_compiler_version"}]
         }
+
+    selected, selection_error = select_solc_version(compiler_version)
+    if not selected:
+        return {"status":"failed","message":"无法切换到源码包指定的 Solidity 编译器。","engines":[{"engine":"slither","status":"failed","findings":[],"duration_ms":0,"error":f"solc_selection_failed:{selection_error}"}]}
 
     with tempfile.TemporaryDirectory(prefix="chainsentinel-") as temporary:
         root = Path(temporary).resolve()
@@ -194,7 +230,7 @@ def run_slither(request: RunRequest):
                     check=False,
                     preexec_fn=_limits,
                     env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-                         "HOME": "/home/runner", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
+                         "HOME": os.getenv("HOME", "/home/runner"), "TMPDIR": "/tmp", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
                 )
             except subprocess.TimeoutExpired:
                 errors.append(f"execution_timeout:{source_path}")
@@ -251,10 +287,14 @@ def run_slither(request: RunRequest):
 @app.post("/api/v1/custom-rules/run")
 def run_custom_rules(request: CustomRulesRequest):
     started = time.monotonic()
-    if not request.compiler_version or not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", request.compiler_version):
+    compiler_version = normalize_solc_version(request.compiler_version)
+    if compiler_version not in SUPPORTED_SOLC_VERSIONS:
         return {"engine": "custom-rules", "version": "1", "status": "skipped",
                 "duration_ms": 0, "findings": [],
                 "error": f"Unsupported or missing Solidity compiler: {request.compiler_version}"}
+    selected, selection_error = select_solc_version(compiler_version)
+    if not selected:
+        return {"engine":"custom-rules","version":"1","status":"failed","duration_ms":int((time.monotonic()-started)*1000),"findings":[],"error":f"solc_selection_failed:{selection_error}"}
     with tempfile.TemporaryDirectory(prefix="chainsentinel-custom-rules-") as temporary:
         root = Path(temporary).resolve()
         for source in request.files:
