@@ -3,9 +3,9 @@
 ## 引擎策略
 
 1. 校验源码包、文件路径和编译器元数据。
-2. 在隔离执行器中运行 Slither，作为第一阶段主要静态分析引擎。
-3. 增加 ChainSentinel 自定义规则。
-4. 评估仍在维护的第二分析引擎，确认兼容性后再加入默认引擎集合。
+2. 在隔离 Runner 中执行 Slither，作为主要静态分析引擎。
+3. 在独立隔离 Runner 中执行 Wake，作为第二静态分析引擎。
+4. 后续加入 ChainSentinel 声明式自定义规则，并为每条规则配套正例、反例。
 5. 根据风险和编译元数据，按需触发 Mythril 等深度分析。
 6. 只有在具备合适测试 Harness 和明确安全属性时，才使用 Foundry/Echidna。
 7. 对多引擎结果进行关联、去重和置信度评估，再进入人工审核。
@@ -28,7 +28,7 @@ Aderyn 已不再作为默认引擎依赖。新部署不应依赖已归档且不�
 
 ## 当前实现
 
-API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务再通过内部隔离网络调用 Runner。
+API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务依次调用 Slither 和 Wake 两个独立 Runner，并将各自的执行状态和 Finding 返回给 Worker。Worker 对每个引擎单独保存结果；一个引擎失败不会抹掉另一个引擎已经完成的结果。
 
 Slither Runner 和 Wake Runner 均是独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Slither Runner 固定预装 Slither 0.11.6 和 solc 0.8.30；Wake Runner 固定预装 eth-wake 5.0.0 和 Wake SVM solc 0.8.30。两个引擎均只在提交的编译器版本匹配时执行，不会在扫描期间联网下载编译器。Wake 与 Slither 位于独立的隔离容器，使用相同的源码包但各自编译和分析。Wake Runner 只接收 `.sol` 文件，不加载用户提供的 Python 插件或 Wake detector。
 
@@ -40,7 +40,7 @@ Slither 与 Wake 的输出都会转换为统一 Finding 结构，保留规则 ID
 
 Trace 接口不是所有 RPC 节点都开放。发现结果会显式返回 trace 是否可用；trace 不可用时只能确认顶层部署，不能宣称完整发现工厂合约部署。历史任务、游标和部署记录表结构见 `docs/chain-discovery.md`。
 
-注意：当前发现核心尚未接入 API、BullMQ Worker、历史区块任务调度、实时监听或数据库持久化，因此还不能作为自动链上监控功能使用。
+历史发现 API 已接入 BullMQ Worker 和 PostgreSQL：`POST /api/v1/discovery/jobs` 创建指定链和区块范围的任务，`GET /api/v1/discovery/jobs/{jobId}` 查询进度。Worker 按区块批次读取、保存部署记录并更新任务自己的 `next_block`，支持失败重试和断点续扫。CI 使用本地模拟 JSON-RPC 完成任务创建、链 ID 校验、部署发现和数据库持久化的端到端验证。\n\n目前尚未实现持续追块、确认数策略、区块哈希校验和链重组回滚；也尚未对真实 RPC 供应商的 trace 接口进行完整覆盖验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
 
 ## 漏洞归一化与证据
 
@@ -54,9 +54,9 @@ PostgreSQL 集成测试已覆盖跨引擎去重、证据来源、严重程度选
 
 CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查，验证链 ID 和区块高度。这只能证明 RPC 可连接，不代表链监听、合约发现或漏洞扫描已经实现。
 
-## 完整链路验证
+## 合约档案、统计与导出\n\n`GET /api/v1/contracts` 提供分页和筛选；`GET /api/v1/contracts/{chainId}/{address}` 返回部署记录、扫描历史和漏洞档案；`GET /api/v1/stats` 返回合约、部署、扫描和漏洞汇总。`GET /api/v1/exports/contracts.xlsx` 生成包含概览、合约档案、部署记录、漏洞记录和扫描历史的多工作表 XLSX。每类明细最多导出 10,000 行，所有文本使用 inline string 写入，不作为 Excel 公式执行。\n\n## 完整链路验证
 
-CI 会启动完整 Docker Compose 环境，提交包含重入与 tx.origin 风险的本地测试合约，等待 Worker 分别执行 Slither 和 Wake，并验证 reentrancy-eth 与 tx-origin 漏洞及引擎证据已经写入 PostgreSQL，最后通过 findings API 读取。该测试只分析本地测试源码，不向公开链发送交易，也不对公开合约进行攻击性测试。
+CI 会启动完整 Docker Compose 环境，提交包含重入与 tx.origin 风险的本地测试合约，等待 Worker 分别执行 Slither 和 Wake，并验证 reentrancy-eth 与 tx-origin 漏洞及引擎证据已经写入 PostgreSQL，最后通过 findings API 读取。另一个端到端测试使用模拟 RPC 执行历史合约发现，并验证合约详情、档案列表、统计接口和 XLSX 导出。所有这些测试均使用本地测试源码或模拟 RPC，不向公开链发送交易，也不对公开合约进行攻击性测试。
 
 ## 多文件源码包
 
