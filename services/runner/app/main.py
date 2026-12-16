@@ -151,7 +151,7 @@ def run_slither(request: RunRequest):
         started = time.monotonic()
         try:
             process = subprocess.run(
-                ["slither", ".", "--json", "-"],
+                ["slither", next(item.path for item in request.files if item.path.endswith(".sol")), "--json", "-"],
                 cwd=root,
                 capture_output=True,
                 text=True,
