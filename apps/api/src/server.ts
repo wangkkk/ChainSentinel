@@ -342,6 +342,45 @@ const createUserRequest = z.object({
   role: z.enum(["admin","analyst","viewer"]).default("analyst")
 }).strict();
 
+async function issueEmailVerification(userId: string,email: string): Promise<boolean> {
+  if (!config.RESEND_API_KEY || !config.EMAIL_FROM) return false;
+  const token=randomBytes(32).toString("base64url");
+  const tokenHash=createHash("sha256").update(token).digest("hex");
+  await db.query("INSERT INTO email_verification_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+($3 * INTERVAL '1 hour'))",
+    [userId,tokenHash,config.EMAIL_VERIFICATION_TTL_HOURS]);
+  const link=config.WEB_BASE_URL.replace(/\/$/,"") + "/verify-email?token=" + encodeURIComponent(token);
+  try {
+    await sendEmailNotification({
+      apiKey:config.RESEND_API_KEY,from:config.EMAIL_FROM,to:email,
+      subject:"Verify your ChainSentinel account",
+      text:"Verify your email address using this link (valid for " + config.EMAIL_VERIFICATION_TTL_HOURS + " hours):\n\n" + link + "\n\nIf you did not expect this account, ignore this message."
+    });
+    return true;
+  } catch { return false; }
+}
+
+app.post("/api/v1/auth/email/verify", async (request,reply) => {
+  const parsed=z.object({token:z.string().regex(/^[A-Za-z0-9_-]{40,60}$/)}).strict().safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({error:"invalid_verification_token"});
+  const tokenHash=createHash("sha256").update(parsed.data.token).digest("hex");
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    const token=await client.query("SELECT id,user_id FROM email_verification_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE",[tokenHash]);
+    if (!token.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(400).send({error:"verification_token_invalid_or_expired"});
+    }
+    await client.query("UPDATE email_verification_tokens SET used_at=NOW() WHERE id=$1",[token.rows[0].id]);
+    await client.query("UPDATE users SET email_verified_at=COALESCE(email_verified_at,NOW()),updated_at=NOW() WHERE id=$1",[token.rows[0].user_id]);
+    await client.query("INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.email_verified','user',$3)",
+      [token.rows[0].user_id,"email-verification",token.rows[0].user_id]);
+    await client.query("COMMIT");
+    return reply.header("cache-control","no-store").send({data:{verified:true}});
+  } catch(error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+});
+
 app.post("/api/v1/users", async (request, reply) => {
   const parsed = createUserRequest.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: "invalid_user",details: parsed.error.flatten() });
@@ -349,20 +388,33 @@ app.post("/api/v1/users", async (request, reply) => {
   const passwordHash = await hashPassword(parsed.data.password);
   try {
     const result = await db.query(
-      `INSERT INTO users(email,password_hash,role) VALUES($1,$2,$3)
-       RETURNING id,email,role,is_active,last_login_at,created_at,updated_at`,
-      [email,passwordHash,parsed.data.role]
+      "INSERT INTO users(email,password_hash,role,email_verified_at) VALUES($1,$2,$3,CASE WHEN $4 THEN NULL ELSE NOW() END) RETURNING id,email,role,is_active,email_verified_at,last_login_at,created_at,updated_at",
+      [email,passwordHash,parsed.data.role,config.EMAIL_VERIFICATION_REQUIRED]
     );
     const actor = request.authUser;
-    await db.query(
-      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.create','user',$3,$4::jsonb)",
-      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",result.rows[0].id,JSON.stringify({email,role:parsed.data.role})]
-    );
-    return reply.code(201).send({ data: result.rows[0] });
-  } catch (error) {
-    if ((error as {code?:string}).code === "23505") return reply.code(409).send({ error: "user_email_exists" });
+    await db.query("INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.create','user',$3,$4::jsonb)",
+      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",result.rows[0].id,JSON.stringify({email,role:parsed.data.role})]);
+    const verificationEmailSent=config.EMAIL_VERIFICATION_REQUIRED ? await issueEmailVerification(result.rows[0].id,email) : false;
+    return reply.code(201).send({data:{...result.rows[0],verificationEmailSent,emailVerificationRequired:config.EMAIL_VERIFICATION_REQUIRED}});
+  } catch(error) {
+    if ((error as {code?:string}).code === "23505") return reply.code(409).send({error:"user_email_exists"});
     throw error;
   }
+});
+
+app.post("/api/v1/users/:userId/verification", async (request,reply) => {
+  const params=z.object({userId:z.string().uuid()}).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({error:"invalid_user_id"});
+  const user=await db.query("SELECT id,email,email_verified_at FROM users WHERE id=$1",[params.data.userId]);
+  if (!user.rowCount) return reply.code(404).send({error:"user_not_found"});
+  if (user.rows[0].email_verified_at) return reply.code(409).send({error:"email_already_verified"});
+  if (!config.EMAIL_VERIFICATION_REQUIRED) return reply.code(409).send({error:"email_verification_not_required"});
+  if (!config.RESEND_API_KEY || !config.EMAIL_FROM) return reply.code(503).send({error:"email_provider_not_configured"});
+  const recent=await db.query("SELECT 1 FROM email_verification_tokens WHERE user_id=$1 AND created_at>NOW()-INTERVAL '5 minutes' AND used_at IS NULL LIMIT 1",[params.data.userId]);
+  if (recent.rowCount) return reply.code(429).send({error:"verification_email_recently_sent"});
+  const sent=await issueEmailVerification(user.rows[0].id,user.rows[0].email);
+  if (!sent) return reply.code(502).send({error:"verification_email_delivery_failed"});
+  return {data:{sent:true}};
 });
 
 const updateUserRequest = z.object({
