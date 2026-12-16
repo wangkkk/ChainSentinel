@@ -31,6 +31,26 @@
 
 可用于匹配 `delegatecall`、`selfdestruct`、`call`、`send` 等调用。该规则只负责匹配调用点；是否存在权限绕过、重入或其他漏洞，仍需要结合上下文判断。
 
+### function_visibility
+
+匹配函数可见性：
+
+~~~json
+{ "type": "function_visibility", "visibility": "external" }
+~~~
+
+可配置 public、external、internal 或 private。
+
+### modifier_usage
+
+匹配函数是否使用指定 modifier：
+
+~~~json
+{ "type": "modifier_usage", "name": "onlyOwner" }
+~~~
+
+可用于检查 onlyOwner、nonReentrant 等 modifier 的使用情况；它只匹配语法结构，不会证明 modifier 的实现本身安全。
+
 ## 规则定义
 
 ```json
@@ -76,4 +96,4 @@
 - 自定义规则作为独立的 `custom-rules` 引擎结果保存，和 Slither/Wake/Mythril 的 Finding 一起进入统一归并流程。
 - 自定义规则 Runner 仅支持 Solidity 0.8.30；缺少或不支持编译器版本时会标记为 blocked，不使用错误版本编译。
 - 规则执行超时或编译失败会明确返回 failed，不能静默跳过。
-- 目前支持成员访问和函数调用两种匹配器；复杂跨函数数据流、权限上下文、经济模型规则仍需后续扩展。
+- 目前支持成员访问、函数调用、函数可见性和 modifier 使用四种匹配器；复杂跨函数数据流、权限上下文和经济模型规则仍需后续扩展。
