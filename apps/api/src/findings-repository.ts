@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { EngineResult, Finding } from "@chainsentinel/shared";
-import { higherSeverity, normalizeEngineFinding } from "./findings.js";
+import { higherSeverity, normalizeEngineFinding, type NormalizedFinding } from "./findings.js";
 
 export async function persistEngineResults(
   client: PoolClient,
@@ -13,8 +13,8 @@ export async function persistEngineResults(
     sourceHash: string;
     engines: EngineResult[];
   }
-): Promise<Finding[]> {
-  const newFindings: Finding[] = [];
+): Promise<NormalizedFinding[]> {
+  const newFindings: NormalizedFinding[] = [];
   for (const engine of input.engines) {
     const result = await client.query(
       `INSERT INTO scan_results(task_id, engine, engine_version, status, duration_ms, raw_output)
