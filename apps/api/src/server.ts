@@ -2,6 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
 import { config, getChainRpcUrl } from "./config.js";
+import { buildXlsx } from "./xlsx-export.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue } from "./queue.js";
 
@@ -178,6 +179,30 @@ app.get("/api/v1/stats", async () => {
     db.query("SELECT status,COUNT(*)::int AS count FROM scan_tasks GROUP BY status ORDER BY status")
   ]);
   return { data: { totals: totals.rows[0], severities: severities.rows, chains: chains.rows, scanStatuses: taskStatuses.rows } };
+});
+
+app.get("/api/v1/exports/contracts.xlsx", async (request, reply) => {
+  const parsed = z.object({ chainId: z.coerce.number().int().positive().optional() }).strict().safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid export query" });
+  const chainId = parsed.data.chainId ?? null;
+  const [totals, contracts, deployments, findings, scans] = await Promise.all([
+    db.query("SELECT COUNT(*)::int AS count FROM contracts WHERE ($1::bigint IS NULL OR chain_id=$1)", [chainId]),
+    db.query("SELECT chain_id,TRIM(address) AS address,is_verified,first_seen_at FROM contracts WHERE ($1::bigint IS NULL OR chain_id=$1) ORDER BY first_seen_at DESC LIMIT 10000", [chainId]),
+    db.query("SELECT chain_id,TRIM(address) AS address,creator_address,transaction_hash,block_number,creation_method,created_at FROM contract_deployments WHERE ($1::bigint IS NULL OR chain_id=$1) ORDER BY block_number DESC LIMIT 10000", [chainId]),
+    db.query("SELECT c.chain_id,TRIM(c.address) AS address,v.severity,v.category,v.title,v.status,v.source_path,v.source_line FROM vulnerabilities v JOIN contracts c ON c.id=v.contract_id WHERE ($1::bigint IS NULL OR c.chain_id=$1) ORDER BY v.first_detected_at DESC LIMIT 10000", [chainId]),
+    db.query("SELECT c.chain_id,TRIM(c.address) AS address,st.id,st.status,st.reason,st.created_at,st.finished_at FROM scan_tasks st JOIN contracts c ON c.id=st.contract_id WHERE ($1::bigint IS NULL OR c.chain_id=$1) ORDER BY st.created_at DESC LIMIT 10000", [chainId])
+  ]);
+  const sheets = [
+    { name: "概览", rows: [["指标","数量"],["合约",totals.rows[0].count],["部署记录",deployments.rowCount],["漏洞记录",findings.rowCount],["扫描任务",scans.rowCount]] },
+    { name: "合约档案", rows: [["链 ID","合约地址","源码已验证","首次发现"], ...contracts.rows.map((r) => [r.chain_id,r.address,r.is_verified,String(r.first_seen_at ?? "")])] },
+    { name: "部署记录", rows: [["链 ID","合约地址","创建者","交易哈希","区块","创建方式","记录时间"], ...deployments.rows.map((r) => [r.chain_id,r.address,r.creator_address,r.transaction_hash,r.block_number,r.creation_method,String(r.created_at ?? "")])] },
+    { name: "漏洞记录", rows: [["链 ID","合约地址","严重程度","类别","标题","状态","源码文件","行号"], ...findings.rows.map((r) => [r.chain_id,r.address,r.severity,r.category,r.title,r.status,r.source_path,r.source_line])] },
+    { name: "扫描历史", rows: [["链 ID","合约地址","任务 ID","状态","原因","创建时间","结束时间"], ...scans.rows.map((r) => [r.chain_id,r.address,r.id,r.status,r.reason,String(r.created_at ?? ""),String(r.finished_at ?? "")])] }
+  ];
+  const workbook = buildXlsx(sheets);
+  return reply.header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    .header("content-disposition", 'attachment; filename="chainsentinel-export.xlsx"')
+    .header("cache-control", "no-store").send(workbook);
 });
 
 const sourceFile = z.object({
