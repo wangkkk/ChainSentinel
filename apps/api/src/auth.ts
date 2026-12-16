@@ -81,7 +81,7 @@ type SessionLookup = (tokenHash: string) => Promise<AuthenticatedUser | null>;
 export function registerApiAuthentication(app: FastifyInstance, expectedToken: string, lookupSession: SessionLookup, authenticationRequired = expectedToken.length > 0): void {
   app.addHook("onRequest", async (request, reply) => {
     const pathname = request.url.split("?", 1)[0];
-    if (pathname === "/health" || pathname === "/api/v1/auth/login") return;
+    if (pathname === "/health" || pathname === "/api/v1/auth/login" || pathname === "/api/v1/auth/email/verify") return;
 
     if (isBearerAuthorized(request.headers.authorization, expectedToken)) {
       request.authUser = { id: "service-token", email: "service-token", role: "admin", sessionId: null };
