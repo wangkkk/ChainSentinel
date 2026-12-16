@@ -83,7 +83,7 @@ def test_slither_compile_error_json_is_reported_as_failed(monkeypatch):
         runner.subprocess,
         "run",
         lambda *args, **kwargs: subprocess.CompletedProcess(
-            args[0], 0, '{"success": false, "error": "solc not found", "results": {"detectors": []}}', ""
+            args[0], 0, "" if args[0][0] == "solc-select" else '{"success": false, "error": "solc not found", "results": {"detectors": []}}', ""
         ),
     )
     result = runner.run_slither(RunRequest(**payload()))
@@ -110,7 +110,10 @@ def test_valid_slither_json_with_findings_is_completed_even_on_nonzero_exit(monk
     monkeypatch.setattr(
         runner.subprocess,
         "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 255, output, ""),
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args[0], 0 if args[0][0] == "solc-select" else 255,
+            "" if args[0][0] == "solc-select" else output, ""
+        ),
     )
     result = runner.run_slither(RunRequest(**payload()))
     assert result["status"] == "completed"
