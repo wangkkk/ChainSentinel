@@ -31,4 +31,6 @@ test("normalization preserves engine provenance and source evidence", () => {
   assert.equal(normalized.line, 9);
   assert.equal(normalized.engine, "slither");
   assert.equal(normalized.evidence, "withdraw()");
+  const otherEngine = normalizeEngineFinding({ ...finding, ruleId: "ADERYN-001", title: "Re-entrancy issue" }, { ...engine, engine: "aderyn" }, context);
+  assert.equal(normalized.fingerprint, otherEngine.fingerprint);
 });
