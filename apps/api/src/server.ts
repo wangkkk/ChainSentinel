@@ -1,7 +1,7 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
-import { config, getChainRpcUrl } from "./config.js";
+import { config, getChainRpcUrl, getChainRpcUrls } from "./config.js";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
@@ -524,9 +524,9 @@ app.get("/health", async (_request, reply) => {
 
 app.get("/api/v1/chains", async () => ({
   data: [
-    { id: "ethereum", name: "Ethereum", chainId: 1, status: getChainRpcUrl("ethereum") ? "rpc-configured" : "not-configured" },
-    { id: "bsc", name: "BNB Smart Chain", chainId: 56, status: getChainRpcUrl("bsc") ? "rpc-configured" : "not-configured" },
-    { id: "base", name: "Base", chainId: 8453, status: getChainRpcUrl("base") ? "rpc-configured" : "not-configured" }
+    { id: "ethereum", name: "Ethereum", chainId: 1, status: getChainRpcUrl("ethereum") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("ethereum").length },
+    { id: "bsc", name: "BNB Smart Chain", chainId: 56, status: getChainRpcUrl("bsc") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("bsc").length },
+    { id: "base", name: "Base", chainId: 8453, status: getChainRpcUrl("base") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("base").length }
   ]
 }));
 
