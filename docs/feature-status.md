@@ -14,7 +14,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Redis / BullMQ producer | Initial | UUID task IDs and retry/backoff defaults |
 | BullMQ worker | Initial | Loads persisted source version, calls scanner, records task state |
 | Source bundle ingestion | Initial | Bounded JSON source files stored in contract_versions; manual source is not explorer-verified |
-| Python scanner service | Initial | Request validation and engine inventory; no engine execution |
+| Python scanner service | Initial | Request validation, engine inventory, and automated validation tests; no engine execution |
 | Slither execution | Planned | Requires isolated runner |
 | Aderyn execution | Planned | Requires isolated runner |
 | Finding normalization/deduplication | Planned | Shared types only; not persisted |
@@ -25,7 +25,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Next.js dashboard | Planned | Not started |
 | Email / Telegram disclosure | Planned | Human approval; disabled by default |
 | CI | Initial | API typecheck/build, Python syntax, Compose config validation |
-| Automated tests | Planned | API, worker, migration, and scanner tests not added yet |
+| Scanner tests | Initial | Python API validation tests run in CI; API/worker/database integration tests remain planned |
 
 ## Milestones
 
@@ -34,7 +34,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 - [x] API and scanner service skeletons
 - [x] Docker Compose and environment template
 - [x] Architecture, setup, API, schema, scanning, and safety docs
-- [x] CI checks for API typecheck/build and Python syntax
+- [x] CI checks for API typecheck/build, Python syntax/tests, and Compose configuration
 - [ ] Verify Compose service startup and container health
 
 ### M1 — Working scan pipeline
