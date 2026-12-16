@@ -27,10 +27,11 @@ const worker = new Worker<ScanJob>(
     );
     const task = taskResult.rows[0];
     if (!task) throw new Error(`Scan task not found: ${job.data.taskId}`);
+    if (["completed", "blocked", "cancelled"].includes(task.status)) return;
 
     const claimed = await db.query(
-      `UPDATE scan_tasks SET status = 'running', started_at = NOW(), error = NULL
-       WHERE id = $1 AND status = 'queued'`,
+      `UPDATE scan_tasks SET status = 'running', started_at = COALESCE(started_at, NOW()), error = NULL
+       WHERE id = $1 AND status IN ('queued', 'running', 'failed')`,
       [job.data.taskId]
     );
     if (claimed.rowCount === 0) return;
@@ -58,11 +59,14 @@ const worker = new Worker<ScanJob>(
         signal: AbortSignal.timeout(30_000)
       });
 
-      if (!response.ok) {
-        throw new Error(`Scanner returned HTTP ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`Scanner returned HTTP ${response.status}`);
 
-      const result = await response.json() as { status?: string; message?: string; engines?: Array<{engine:string;version?:string;status:string;duration_ms?:number;findings?:unknown[];error?:string}> };
+      const result = await response.json() as {
+        status?: string;
+        message?: string;
+        engines?: Array<{engine:string;version?:string;status:string;duration_ms?:number;findings?:unknown[];error?:string}>
+      };
+
       if (result.status !== "completed") {
         await db.query(
           "UPDATE scan_tasks SET status = 'blocked', finished_at = NOW(), error = $2 WHERE id = $1",
