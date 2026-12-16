@@ -1,44 +1,59 @@
 # ChainSentinel
 
-**ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是发现新部署合约、获取已验证源码、执行分层安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
+**ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 当前已具备手动源码提交、BullMQ 任务队列、隔离式 Slither 执行器、漏洞归一化和 PostgreSQL 持久化。CI 已验证真实重入样例检测及 API 到数据库的完整扫描链路；链上自动发现、浏览器已验证源码采集、管理后台和自动通知尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 当前已具备手动源码扫描、Slither/Wake 双引擎分析、指定区块范围的历史合约发现、合约档案、漏洞统计和多工作表 Excel 导出。CI 已通过本地模拟 RPC 的历史发现端到端测试，以及 Slither 重入、Wake tx.origin 双引擎扫描入库测试。持续追块、真实 RPC trace 供应商覆盖、源码采集、Mythril、自定义规则、管理后台和通知流程仍在开发中。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
 - 监控 Ethereum、BNB Smart Chain 和 Base。
 - 发现合约部署，跟踪合约及代理实现合约的变化。
-- 从支持的区块浏览器获取已验证源码。
+- 从支持的区块浏览器和源码验证平台获取已验证源码。
 - 通过统一适配接口调用多个安全分析引擎。
 - 对不同引擎的告警进行关联和去重，而不是简单累加。
-- 保留可核查的漏洞证据和扫描来源。
+- 保留可核查的漏洞证据、扫描来源和合约历史档案。
 - 未经人工审核，不自动发送漏洞披露通知。
 
-## 系统架构
+## 当前架构
 
 ```text
-人工提交源码 / 后续链上自动发现
-              │
-              ▼
-          Fastify API ───── PostgreSQL
-              │                 │
-              ▼                 │
-          BullMQ / Redis         │
-              │                 │
-              ▼                 │
-           扫描 Worker ◄────────┘
-              │
-              ▼
-        Python 扫描服务
-              │ 内部隔离网络
-              ▼
-       Slither 隔离执行器
-              │
-              ▼
-       统一漏洞结果与证据
+手动提交源码 ───────────┐
+                       ▼
+历史区块发现任务 ──> Fastify API ───── PostgreSQL
+                       │                   │
+                       ▼                   │
+                  BullMQ / Redis            │
+                       │                   │
+                       ▼                   │
+                  扫描 Worker ◄────────────┘
+                       │
+                       ▼
+                 Python 扫描服务
+                       │
+              ┌────────┴────────┐
+              ▼                 ▼
+       Slither Runner       Wake Runner
+        隔离容器              隔离容器
+              └────────┬────────┘
+                       ▼
+               漏洞归一化与证据
+                       │
+               合约档案 / 统计 / XLSX
 ```
 
-隔离执行器采用独立容器，不挂载 Docker Socket；执行容器仅加入内部网络，并设置资源限制。当前首批仅预装 Solidity 0.8.30 编译器，其他编译器版本会明确返回不支持，不会擅自使用错误版本。
+Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。当前两个引擎均固定使用 Solidity 0.8.30；版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
+
+## 当前功能
+
+- 手动提交 Solidity 源码并通过 BullMQ 执行扫描。
+- Slither 0.11.6 与 Wake 5.0.0 双引擎静态分析。
+- 漏洞标准化、跨引擎指纹去重、证据和原始结果持久化。
+- Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务。
+- 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。
+- 合约档案、部署记录、扫描历史、漏洞统计 API。
+- 多工作表 XLSX 导出：概览、合约档案、部署记录、漏洞记录和扫描历史。
+
+历史发现目前是有限区块范围任务，不是持续实时监听；真实 RPC 节点的 trace 能力取决于供应商配置。CI 使用模拟 JSON-RPC 验证任务流程，主网只读 smoke test 目前验证链 ID 和区块高度，不代表已验证所有主网内部创建场景。
 
 ## 技术栈
 
@@ -46,9 +61,8 @@
 - Fastify、BullMQ、Redis
 - PostgreSQL
 - Python、FastAPI
-- Slither（主要静态分析引擎）
+- Slither、Wake
 - Docker Compose
-- 后续评估维护中的第二分析引擎、链监听和区块浏览器源码接口
 
 ## 快速启动
 
@@ -56,18 +70,27 @@
 
 1. 复制 `.env.example` 为 `.env`。
 2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。
-3. 启动服务：
+3. 配置需要使用的链 RPC，例如 `ETHEREUM_RPC_URL`、`BSC_RPC_URL`、`BASE_RPC_URL`。未配置 RPC 时，历史发现 API 会返回 503。
+4. 启动服务：
 
    ```bash
    docker compose -f deploy/docker-compose.yml up --build
    ```
 
-4. 检查服务：
-   - API：`http://localhost:3000/health`
-   - 扫描服务：`http://localhost:8000/health`
-   - 引擎列表：`http://localhost:8000/api/v1/engines`
+5. 检查 API：`http://localhost:3000/health`。
 
-提交源码使用 `POST /api/v1/scans`，通过 `GET /api/v1/scans/{taskId}` 查询任务状态。只有执行器、编译器和源码条件均满足时才会真正执行 Slither；否则任务会明确标记为阻塞或失败。启动服务后，可运行 `python scripts/scan-e2e.py` 验证完整扫描链路。详细说明见[API 文档](docs/api.md)。
+常用接口：
+
+- `POST /api/v1/scans`：提交源码扫描任务。
+- `GET /api/v1/scans/{taskId}`：查询扫描任务。
+- `POST /api/v1/discovery/jobs`：创建历史区块发现任务。
+- `GET /api/v1/discovery/jobs/{jobId}`：查询发现任务进度。
+- `GET /api/v1/contracts`：分页查询合约档案。
+- `GET /api/v1/contracts/{chainId}/{address}`：查询合约详情。
+- `GET /api/v1/stats`：查询统计数据。
+- `GET /api/v1/exports/contracts.xlsx`：导出 Excel 工作簿。
+
+详细请求格式和限制见[API 文档](docs/api.md)。当前 API 尚未实现身份认证，不要将 API 端口直接暴露到公网。
 
 ## 文档
 
@@ -76,6 +99,7 @@
 - [配置说明](docs/configuration.md)
 - [数据库设计](docs/database.md)
 - [扫描流程](docs/scanning.md)
+- [链上合约发现](docs/chain-discovery.md)
 - [API 接口](docs/api.md)
 - [安全原则与负责任披露](docs/security.md)
 - [功能进度与路线图](docs/feature-status.md)
@@ -90,7 +114,7 @@
 
 ## 安全原则
 
-ChainSentinel 用于防御性监控和负责任披露。不得利用本项目攻击公开合约、转移资产、干扰服务或测试未经授权的系统。所有提交源码均视为不可信输入。不得在 API 或普通扫描服务进程中直接执行不可信源码；分析工具必须运行在隔离且有资源限制的执行环境中。漏洞通知必须经过人工审核。
+ChainSentinel 用于防御性监控和负责任披露。不得利用本项目攻击公开合约、转移资产、干扰服务或测试未经授权的系统。所有提交源码均视为不可信输入。分析工具必须运行在隔离且有资源限制的执行环境中。漏洞通知必须经过人工审核。
 
 ## 许可证
 
