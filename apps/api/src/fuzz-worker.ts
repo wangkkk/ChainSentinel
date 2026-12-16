@@ -8,7 +8,8 @@ const connection = new Redis(config.REDIS_URL,{maxRetriesPerRequest:null,enableR
 await migrate();
 
 const worker = new Worker<FuzzJob>(config.FUZZ_QUEUE_NAME,async (job) => {
-  const taskResult=await db.query("SELECT request,status FROM fuzz_tasks WHERE id=$1",[job.data.taskId]);
+  await db.query("DELETE FROM fuzz_tasks WHERE expires_at<=NOW() AND status IN ('completed','failed','blocked')");
+  const taskResult=await db.query("SELECT request,status FROM fuzz_tasks WHERE id=$1 AND expires_at>NOW()",[job.data.taskId]);
   if (!taskResult.rowCount) throw new Error("Fuzz task not found: "+job.data.taskId);
   if (["completed","blocked"].includes(taskResult.rows[0].status)) return;
   const claimed=await db.query(
@@ -30,7 +31,7 @@ const worker = new Worker<FuzzJob>(config.FUZZ_QUEUE_NAME,async (job) => {
       "UPDATE fuzz_tasks SET status=$2,results=$3::jsonb,error=$4,finished_at=NOW() WHERE id=$1",
       [job.data.taskId,status,JSON.stringify(result),result.message ?? null]
     );
-    if (status === "failed") throw new Error(result.message ?? "Fuzz runner failed");
+    if (status === "failed") return;
   } catch(error) {
     const message=error instanceof Error ? error.message : String(error);
     await db.query("UPDATE fuzz_tasks SET status='failed',error=$2,finished_at=NOW() WHERE id=$1",
