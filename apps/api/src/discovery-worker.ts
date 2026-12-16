@@ -1,7 +1,7 @@
 import { Worker } from "bullmq";
 import { setTimeout as delay } from "node:timers/promises";
 import { Redis } from "ioredis";
-import { config, getChainRpcUrl } from "./config.js";
+import { config, getChainRpcUrls } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { discoverBlockDeployments, RpcClient } from "./chain-discovery.js";
 import { discoveryQueue } from "./queue.js";
@@ -9,6 +9,7 @@ import { discoveryQueue } from "./queue.js";
 interface DiscoveryJob { jobId: string }
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null, enableReadyCheck: true });
 const chainById: Record<number, "ethereum" | "bsc" | "base"> = { 1: "ethereum", 56: "bsc", 8453: "base" };
+const rpcClients = new Map<"ethereum" | "bsc" | "base", RpcClient>();
 await migrate();
 
 const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job) => {
@@ -19,10 +20,14 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
   if (!record || ["completed","paused","cancelled","failed"].includes(record.status)) return;
   const chain = chainById[Number(record.chain_id)];
   if (!chain) throw new Error(`Unsupported chain ID: ${record.chain_id}`);
-  const url = getChainRpcUrl(chain);
-  if (!url) throw new Error(`RPC URL is not configured for ${chain}`);
-  const rpc = new RpcClient(url);
+  const urls = getChainRpcUrls(chain);
+  if (!urls.length) throw new Error(`RPC URL is not configured for ${chain}`);
   const expectedChainId = { ethereum: 1n, bsc: 56n, base: 8453n }[chain];
+  let rpc = rpcClients.get(chain);
+  if (!rpc) {
+    rpc = new RpcClient(urls, fetch, expectedChainId);
+    rpcClients.set(chain, rpc);
+  }
   const actualChainId = BigInt(await rpc.call<string>("eth_chainId", []));
   if (actualChainId !== expectedChainId) {
     throw new Error("RPC chain ID mismatch for " + chain + ": expected " + expectedChainId + ", received " + actualChainId);
