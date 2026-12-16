@@ -82,7 +82,7 @@ export function normalizeEngineFinding(
   const column = Number.isInteger(finding.column) && finding.column! > 0 ? finding.column! : null;
   const fingerprint = createFindingFingerprint({
     ...context, category, file: file ?? undefined, line: line ?? undefined,
-    signature: finding.title
+    signature: category
   });
   return {
     engine: engine.engine,
