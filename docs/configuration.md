@@ -12,7 +12,9 @@
 | REDIS_URL | redis://redis:6379 | Redis 连接地址 |
 | SCANNER_URL | http://scanner:8000 | 扫描服务地址 |
 | SCAN_QUEUE_NAME | contract-scans | BullMQ 队列名称 |
-| SCAN_WORKER_CONCURRENCY | 1 | 扫描 Worker 并发数，允许 1–8 |\n| DISCOVERY_QUEUE_NAME | contract-discovery | 历史发现队列名称 |\n| DISCOVERY_WORKER_CONCURRENCY | 1 | 历史发现 Worker 并发数，允许 1–4 |
+| SCAN_WORKER_CONCURRENCY | 1 | 扫描 Worker 并发数，允许 1–8 |
+| DISCOVERY_QUEUE_NAME | contract-discovery | 历史发现队列名称 |
+| DISCOVERY_WORKER_CONCURRENCY | 1 | 历史发现 Worker 并发数，允许 1–4 |
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
 | BASE_RPC_URL | 空 | Base RPC 地址 |
