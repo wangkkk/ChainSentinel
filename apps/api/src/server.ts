@@ -35,7 +35,7 @@ const discoveryRequest = z.object({
   startBlock: z.number().int().safe().nonnegative(),
   endBlock: z.number().int().safe().nonnegative(),
   chunkSize: z.number().int().min(1).max(2000).default(100)
-}).strict().refine((value) => value.endBlock >= value.startBlock, {
+}).strict().refine((value) => value.endBlock >= value.startBlock && value.endBlock - value.startBlock <= 1_000_000, {
   message: "endBlock must be greater than or equal to startBlock", path: ["endBlock"]
 });
 
@@ -61,7 +61,7 @@ app.post("/api/v1/discovery/jobs", async (request, reply) => {
     await client.query("ROLLBACK"); throw error;
   } finally { client.release(); }
   try {
-    await discoveryQueue.add("discover-range", { jobId }, { jobId: `${jobId}:${input.startBlock}` });
+    await discoveryQueue.add("discover-range", { jobId }, { jobId: `${jobId}-${input.startBlock}` });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await db.query("UPDATE discovery_jobs SET status='failed',last_error=$2,finished_at=NOW() WHERE id=$1",
