@@ -76,6 +76,10 @@ def choose_entrypoint(files: list[SourceFile], contract_name: str | None) -> Sou
     return files[0]
 
 
+def build_target_argument(path: str, contract_name: str | None) -> str:
+    return f"{path}:{contract_name}" if contract_name else path
+
+
 def severity(value: str) -> str:
     normalized = str(value or "").lower()
     return {
@@ -180,7 +184,9 @@ def run(request: RunRequest):
 
         entrypoint = choose_entrypoint(request.files, request.contract_name)
         target = (root / entrypoint.path).resolve()
-        # Mythril 0.24.x resolves Solidity source paths through solc import callbacks.\n    # A relative path from the isolated workspace avoids treating the absolute\n    # temporary path as an unresolved import URL.\n    target_argument = f"{entrypoint.path}:{request.contract_name}" if request.contract_name else entrypoint.path
+        # Mythril resolves source paths through solc's import callback.
+        # Use a workspace-relative path rather than an absolute temporary path.
+        target_argument = build_target_argument(entrypoint.path, request.contract_name)
         command = [
             "myth", "analyze", target_argument,
             "--execution-timeout", str(TIMEOUT_SECONDS),

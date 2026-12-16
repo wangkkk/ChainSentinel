@@ -79,3 +79,10 @@ def test_solc_failure_is_not_reported_as_clean_scan(monkeypatch):
     result = run(request)
     assert result["status"] == "failed"
     assert "could not read" in result["error"]
+
+
+def test_builds_mythril_relative_source_target():
+    from app.main import build_target_argument
+
+    assert build_target_argument("src/Vault.sol", "Vault") == "src/Vault.sol:Vault"
+    assert build_target_argument("src/Vault.sol", None) == "src/Vault.sol"
