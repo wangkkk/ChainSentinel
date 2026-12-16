@@ -74,15 +74,20 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
          OR (trace_status='unsupported' AND $3='supported') THEN 'partial'
          WHEN trace_status='unknown' THEN $3 ELSE trace_status END,
        last_error=NULL,updated_at=NOW(),
-       status=CASE WHEN $2::bigint>end_block THEN 'completed' ELSE 'running' END,
-       finished_at=CASE WHEN $2::bigint>end_block THEN NOW() ELSE NULL END WHERE id=$1`,
+       status=CASE WHEN status IN ('paused','cancelled') THEN status
+         WHEN $2::bigint>end_block THEN 'completed' ELSE 'running' END,
+       finished_at=CASE WHEN status='cancelled' THEN finished_at
+         WHEN $2::bigint>end_block THEN NOW() ELSE NULL END WHERE id=$1`,
       [job.data.jobId,next.toString(),traceStatus]
     );
     await client.query("COMMIT");
   } catch(error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
 
-  if (next<=end) await discoveryQueue.add("discover-range",{jobId:job.data.jobId},{jobId:`${job.data.jobId}-${next}`});
+  const state = await db.query("SELECT status FROM discovery_jobs WHERE id=$1",[job.data.jobId]);
+  if (next<=end && state.rows[0]?.status === "running") {
+    await discoveryQueue.add("discover-range",{jobId:job.data.jobId},{jobId:`${job.data.jobId}-${next}-${Date.now()}`});
+  }
 }, { connection, concurrency: config.DISCOVERY_WORKER_CONCURRENCY });
 
 worker.on("failed", async (job,error) => {

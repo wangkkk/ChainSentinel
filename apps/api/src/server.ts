@@ -73,6 +73,78 @@ app.post("/api/v1/discovery/jobs", async (request, reply) => {
   return reply.code(202).send({ data: { jobId, chain: input.chain, status: "queued" } });
 });
 
+app.get("/api/v1/discovery/jobs", async (request, reply) => {
+  const parsed = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    chainId: z.coerce.number().int().positive().optional(),
+    status: z.enum(["queued","running","paused","completed","failed","cancelled"]).optional()
+  }).strict().safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid query", details: parsed.error.flatten() });
+  const { page,pageSize,chainId,status } = parsed.data;
+  const filters = [chainId ?? null,status ?? null];
+  const [count,result] = await Promise.all([
+    db.query(`SELECT COUNT(*)::int AS total FROM discovery_jobs WHERE ($1::bigint IS NULL OR chain_id=$1) AND ($2::text IS NULL OR status=$2)`,filters),
+    db.query(`SELECT id,chain_id,start_block,end_block,next_block,chunk_size,status,trace_status,last_error,
+      created_at,started_at,finished_at,updated_at FROM discovery_jobs
+      WHERE ($1::bigint IS NULL OR chain_id=$1) AND ($2::text IS NULL OR status=$2)
+      ORDER BY created_at DESC LIMIT $3 OFFSET $4`,[...filters,pageSize,(page-1)*pageSize])
+  ]);
+  return { data: result.rows, pagination: { page,pageSize,total:count.rows[0].total } };
+});
+
+app.post("/api/v1/discovery/jobs/:jobId/pause", async (request, reply) => {
+  const params = z.object({ jobId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid job ID" });
+  const result = await db.query(
+    `UPDATE discovery_jobs SET status='paused',updated_at=NOW()
+     WHERE id=$1 AND status IN ('queued','running') RETURNING id,status,next_block,end_block`,
+    [params.data.jobId]
+  );
+  if (!result.rowCount) {
+    const current = await db.query("SELECT status FROM discovery_jobs WHERE id=$1",[params.data.jobId]);
+    if (!current.rowCount) return reply.code(404).send({ error: "Discovery job not found" });
+    return reply.code(409).send({ error: "discovery_job_not_pauseable", status: current.rows[0].status });
+  }
+  return { data: result.rows[0] };
+});
+
+app.post("/api/v1/discovery/jobs/:jobId/resume", async (request, reply) => {
+  const params = z.object({ jobId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid job ID" });
+  const result = await db.query(
+    `UPDATE discovery_jobs SET status=CASE WHEN next_block>end_block THEN 'completed' ELSE 'queued' END,
+       updated_at=NOW(),last_error=NULL WHERE id=$1 AND status='paused'
+     RETURNING id,status,next_block,end_block`,
+    [params.data.jobId]
+  );
+  if (!result.rowCount) {
+    const current = await db.query("SELECT status FROM discovery_jobs WHERE id=$1",[params.data.jobId]);
+    if (!current.rowCount) return reply.code(404).send({ error: "Discovery job not found" });
+    return reply.code(409).send({ error: "discovery_job_not_resumable", status: current.rows[0].status });
+  }
+  if (result.rows[0].status === "queued") {
+    await discoveryQueue.add("discover-range",{jobId:params.data.jobId},{jobId:`${params.data.jobId}-resume-${randomUUID()}`});
+  }
+  return { data: result.rows[0] };
+});
+
+app.post("/api/v1/discovery/jobs/:jobId/cancel", async (request, reply) => {
+  const params = z.object({ jobId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid job ID" });
+  const result = await db.query(
+    `UPDATE discovery_jobs SET status='cancelled',finished_at=NOW(),updated_at=NOW()
+     WHERE id=$1 AND status IN ('queued','running','paused') RETURNING id,status,next_block,end_block`,
+    [params.data.jobId]
+  );
+  if (!result.rowCount) {
+    const current = await db.query("SELECT status FROM discovery_jobs WHERE id=$1",[params.data.jobId]);
+    if (!current.rowCount) return reply.code(404).send({ error: "Discovery job not found" });
+    return reply.code(409).send({ error: "discovery_job_not_cancellable", status: current.rows[0].status });
+  }
+  return { data: result.rows[0] };
+});
+
 app.get("/api/v1/discovery/jobs/:jobId", async (request, reply) => {
   const params = z.object({ jobId: z.string().uuid() }).safeParse(request.params);
   if (!params.success) return reply.code(400).send({ error: "Invalid job ID" });

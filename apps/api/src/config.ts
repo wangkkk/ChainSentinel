@@ -5,6 +5,7 @@ const schema = z.object({
   NODE_ENV: z.enum(["development","test","production"]).default("development"),
   API_HOST: z.string().default("0.0.0.0"),
   API_PORT: z.coerce.number().int().positive().default(3000),
+  API_ACCESS_TOKEN: z.string().default(""),
   DATABASE_URL: z.string().url().default("postgresql://chainsentinel:change-me@127.0.0.1:5432/chainsentinel"),
   REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
   SCANNER_URL: z.string().url().default("http://127.0.0.1:8000"),
@@ -28,7 +29,11 @@ const schema = z.object({
   BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())
 });
 
-export const config = schema.parse(process.env);
+export const config = schema.superRefine((value, context) => {
+  if (value.NODE_ENV === "production" && value.API_ACCESS_TOKEN.length < 32) {
+    context.addIssue({ code: "custom", path: ["API_ACCESS_TOKEN"], message: "API_ACCESS_TOKEN must contain at least 32 characters in production" });
+  }
+}).parse(process.env);
 
 export function getChainRpcUrl(chain: "ethereum" | "bsc" | "base"): string | undefined {
   return { ethereum: config.ETHEREUM_RPC_URL, bsc: config.BSC_RPC_URL, base: config.BASE_RPC_URL }[chain];

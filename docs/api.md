@@ -2,6 +2,8 @@
 
 基础地址：`http://localhost:3000`
 
+除 `GET /health` 外，API 可通过 `API_ACCESS_TOKEN` 启用 Bearer Token 认证。生产环境必须设置至少 32 个字符的随机密钥；请求头格式为 `Authorization: Bearer <token>`。开发环境留空时不启用认证。
+
 ## 健康检查
 
 `GET /health`
@@ -123,9 +125,13 @@
 - 对应链必须配置 HTTP/HTTPS RPC URL，否则返回 HTTP 503。
 - Worker 会校验 RPC 的 `eth_chainId`，防止误将其他链的数据写入当前链。
 
-`GET /api/v1/discovery/jobs/{jobId}`
+`GET /api/v1/discovery/jobs`：分页查询历史发现任务，可按链和状态筛选。
 
-查询任务状态、下一个待扫描区块、trace 能力和最近错误。历史任务支持有限区块范围的分批执行；暂停/恢复和实时追块尚未实现。
+`GET /api/v1/discovery/jobs/{jobId}` 查询任务状态、下一个待扫描区块、trace 能力和最近错误。
+
+- `POST /api/v1/discovery/jobs/{jobId}/pause`：暂停任务；当前正在处理的区块批次会安全完成并保存游标。
+- `POST /api/v1/discovery/jobs/{jobId}/resume`：从保存的下一个区块恢复。
+- `POST /api/v1/discovery/jobs/{jobId}/cancel`：取消尚未完成的任务。
 
 ## 自动获取已验证源码并扫描
 
@@ -159,7 +165,7 @@
 
 ## 安全提示
 
-当前 API 尚未实现用户身份认证和权限控制。不要将 API 端口直接暴露到公网；应仅在可信内网或受访问控制的反向代理之后使用。
+生产环境必须配置 `API_ACCESS_TOKEN` 并使用 Bearer Token。当前为单一服务级密钥，尚未实现多用户、角色权限和操作审计。
 
 ## Excel 导出
 
