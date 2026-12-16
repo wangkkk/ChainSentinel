@@ -113,7 +113,7 @@ app.get("/api/v1/auth/mfa/status", async (request,reply) => {
   if (!user || user.id === "service-token" || !user.sessionId) return reply.code(401).send({ error:"session_required" });
   const result=await db.query("SELECT totp_enabled_at FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
   if (!result.rowCount) return reply.code(401).send({ error:"session_required" });
-  return { data:{enabled:Boolean(result.rows[0].totp_enabled_at),encryptionKeyConfigured:Boolean(config.AUTH_ENCRYPTION_KEY)} };
+  return reply.header("cache-control","no-store").send({ data:{enabled:Boolean(result.rows[0].totp_enabled_at),encryptionKeyConfigured:Boolean(config.AUTH_ENCRYPTION_KEY)} });
 });
 
 app.post("/api/v1/auth/mfa/setup", async (request,reply) => {
@@ -128,7 +128,7 @@ app.post("/api/v1/auth/mfa/setup", async (request,reply) => {
     [user.id,encryptTotpSecret(secret,config.AUTH_ENCRYPTION_KEY)]);
   const label=encodeURIComponent(`ChainSentinel:${current.rows[0].email}`);
   const uri=`otpauth://totp/${label}?secret=${secret}&issuer=ChainSentinel&algorithm=SHA1&digits=6&period=30`;
-  return { data:{secret,otpauthUri:uri,algorithm:"SHA1",digits:6,periodSeconds:30} };
+  return reply.header("cache-control","no-store").send({ data:{secret,otpauthUri:uri,algorithm:"SHA1",digits:6,periodSeconds:30} });
 });
 
 app.post("/api/v1/auth/mfa/enable", async (request,reply) => {
@@ -165,7 +165,7 @@ app.post("/api/v1/auth/mfa/enable", async (request,reply) => {
     await client.query("ROLLBACK");
     throw error;
   } finally { client.release(); }
-  return { data:{enabled:true,recoveryCodes} };
+  return reply.header("cache-control","no-store").send({ data:{enabled:true,recoveryCodes} });
 });
 
 app.post("/api/v1/auth/mfa/disable", async (request,reply) => {
@@ -198,7 +198,7 @@ app.post("/api/v1/auth/mfa/disable", async (request,reply) => {
     "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.mfa_disabled','user',$3)",
     [user.id,user.email,user.id]
   );
-  return { data:{enabled:false} };
+  return reply.header("cache-control","no-store").send({ data:{enabled:false} });
 });
 
 app.post("/api/v1/auth/logout", async (request, reply) => {
