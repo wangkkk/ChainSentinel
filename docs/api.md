@@ -218,7 +218,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 `POST /api/v1/fuzz-tasks` 创建异步模糊测试任务。请求字段：`chain`、`address`、`contractName`、`files`（Solidity 源文件数组，至少包含 `test/` 下的 Foundry 测试和一个 `echidna_` 前缀的布尔属性）、`testLimit`、`seqLen`、`timeoutSeconds`。源文件总量最多 2 MiB，测试次数最多 100,000，序列长度最多 100，单引擎超时最多 180 秒。当前只提供本地模拟执行，不会连接主网 Fork，也不会广播交易。项目配置由 Runner 强制生成，关闭 FFI 和网络访问。
 
-通过 `GET /api/v1/fuzz-tasks/{taskId}` 查询状态和 Foundry/Echidna 结果。只有任务创建者和管理员可查看。Foundry 测试失败和 Echidna 被证伪的属性会作为独立 findings 返回；测试通过不代表合约安全。
+通过 `GET /api/v1/fuzz-tasks/{taskId}` 查询状态和 Foundry/Echidna 结果。任务记录和源码包默认保留 30 天，之后由 Fuzz Worker 清理。只有任务创建者和管理员可查看。Foundry 测试失败和 Echidna 被证伪的属性会作为独立 findings 返回；测试通过不代表合约安全。
 
 ## Excel 导出
 
