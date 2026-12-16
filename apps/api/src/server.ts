@@ -12,7 +12,7 @@ import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue, exportQueue, fuzzQueue } from "./queue.js";
 import { clearSessionCookie, createSessionToken, hashPassword, hashSessionToken, registerApiAuthentication, sessionCookie, verifyPassword } from "./auth.js";
 
-const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024 });
+const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024, trustProxy: config.NODE_ENV === "production" });
 registerApiAuthentication(app, config.API_ACCESS_TOKEN, async (tokenHash) => {
   const result = await db.query(
     `SELECT u.id,u.email,u.role,s.id AS session_id
