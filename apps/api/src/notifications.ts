@@ -13,7 +13,7 @@ export interface TelegramNotificationInput {
 type Fetcher = typeof fetch;
 
 export async function sendEmailNotification(input: EmailNotificationInput, fetcher: Fetcher = fetch): Promise<{ id: string }> {
-  if (/[\\r\\n]/.test(input.subject) || /[\\r\\n]/.test(input.from)) {
+  if (/[\r\n]/.test(input.subject) || /[\r\n]/.test(input.from)) {
     throw new Error("Email sender and subject must not contain line breaks");
   }
   const response = await fetcher("https://api.resend.com/emails", {
