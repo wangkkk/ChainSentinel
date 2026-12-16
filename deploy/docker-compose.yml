@@ -30,6 +30,7 @@ services:
     working_dir: /workspace
     volumes:
       - ..:/workspace
+      - exports_data:/data/exports
     command: sh -c "corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm install && pnpm --filter @chainsentinel/api dev"
     env_file: ../.env
     environment:
@@ -38,8 +39,6 @@ services:
       API_HOST: 0.0.0.0
       SERVICE_ROLE: api
       EXPORTS_DIR: /data/exports
-    volumes:
-      - exports_data:/data/exports
     ports:
       - "3000:3000"
     depends_on:
