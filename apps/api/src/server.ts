@@ -75,6 +75,54 @@ app.get("/api/v1/auth/me", async (request) => ({
     : { authenticated: false }
 }));
 
+
+const changePasswordRequest = z.object({
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: z.string().min(12).max(256)
+}).strict();
+
+app.post("/api/v1/auth/password", async (request, reply) => {
+  const user = request.authUser;
+  if (!user || user.id === "service-token" || !user.sessionId) {
+    return reply.code(401).send({ error: "session_required" });
+  }
+  const parsed = changePasswordRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_password_request" });
+  const result = await db.query("SELECT password_hash FROM users WHERE id=$1 AND is_active=TRUE",[user.id]);
+  if (!result.rowCount || !(await verifyPassword(parsed.data.currentPassword,result.rows[0].password_hash))) {
+    return reply.code(401).send({ error: "invalid_current_password" });
+  }
+  const passwordHash = await hashPassword(parsed.data.newPassword);
+  await db.query("UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1",[user.id,passwordHash]);
+  await db.query("DELETE FROM user_sessions WHERE user_id=$1 AND id<>$2",[user.id,user.sessionId]);
+  await db.query(
+    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.password_change','user',$1)",
+    [user.id,user.email]
+  );
+  return reply.send({ data: { changed: true,otherSessionsRevoked: true } });
+});
+
+app.get("/api/v1/audit-logs", async (request, reply) => {
+  const parsed = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    action: z.string().trim().min(1).max(100).optional()
+  }).strict().safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_audit_query" });
+  const {page,pageSize,action}=parsed.data;
+  const [count,rows]=await Promise.all([
+    db.query("SELECT COUNT(*)::int AS total FROM audit_logs WHERE ($1::text IS NULL OR action=$1)",[action ?? null]),
+    db.query(
+      `SELECT a.id,a.actor_label,a.action,a.target_type,a.target_id,a.details,a.created_at,u.email AS actor_email
+       FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id
+       WHERE ($1::text IS NULL OR a.action=$1)
+       ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`,
+      [action ?? null,pageSize,(page-1)*pageSize]
+    )
+  ]);
+  return {data:rows.rows,pagination:{page,pageSize,total:count.rows[0].total}};
+});
+
 app.get("/api/v1/users", async () => {
   const result = await db.query(
     "SELECT id,email,role,is_active,last_login_at,created_at,updated_at FROM users ORDER BY created_at,id"
