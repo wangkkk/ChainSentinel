@@ -4,6 +4,10 @@
 
 除 `GET /health` 外，API 可通过 `API_ACCESS_TOKEN` 启用 Bearer Token 认证。生产环境必须设置至少 32 个字符的随机密钥；请求头格式为 `Authorization: Bearer <token>`。开发环境留空时不启用认证。
 
+## 管理后台
+
+Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务端代理调用 API，不向浏览器暴露服务级 Token。页面说明见[管理后台文档](web-console.md)。
+
 ## 健康检查
 
 `GET /health`

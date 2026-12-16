@@ -9,6 +9,10 @@
 
 ### 新增
 
+- 增加 Next.js 管理后台，提供总览、合约档案、漏洞列表、扫描任务、历史发现和自定义规则管理，并支持 XLSX 下载。
+- 增加服务级 Bearer Token 认证；生产环境强制配置，Web 通过服务端 API 代理使用密钥。
+- 增加历史发现任务分页、暂停、恢复和取消 API。
+- 增加全局扫描任务列表和漏洞列表 API，支持分页和筛选。
 - 漏洞标准分类、引擎无关指纹、事务性漏洞与证据持久化。
 - 独立 Slither Runner、Wake Runner 和可选 Mythril Runner；新增 `standard` / `deep` 分析配置。
 - 声明式 AST 自定义漏洞规则，支持规则 CRUD、启停、试跑历史和扫描 Worker 自动加载。
@@ -42,6 +46,6 @@
 - 自定义规则和 9 类 Slither 基准集已加入真实容器测试，尚待 CI 验证结果。
 - 真实主网验证目前只覆盖 RPC 只读连通性；不同供应商的 trace 接口和长期运行稳定性仍需验证。
 - 自动批量源码采集依赖 Etherscan API Key；尚未验证多个供应商的配额和长期吞吐。
-- Next.js 管理后台、身份认证、限流、通知审核、Email/Telegram 披露流程。
+- 多用户认证和角色权限、限流、通知审核、Email/Telegram 披露流程。
 - 复杂 Hardhat/Foundry 项目和多 Solidity 编译器版本支持。
 - 生产主机上的 Runner 容器运行验证、ARM64 兼容性和资源参数调优。

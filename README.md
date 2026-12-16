@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义 AST 规则已接入，仍需 CI 真实容器验证；管理后台、认证和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义 AST 规则已接入，仍需 CI 真实容器验证；Next.js 管理后台和服务级 Bearer Token 已加入；多用户权限和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -58,7 +58,8 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - 新发现合约自动写入源码采集 outbox；配置 Etherscan API Key 后按限速策略获取已验证源码并创建扫描任务。
 - 按需通过 Sourcify API v2 查询单个合约，不批量遍历其接口。
 - EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy 识别，记录实现合约关系并加入扫描流程。
-- 合约档案、部署记录、扫描历史、漏洞统计 API。
+- 合约档案、部署记录、扫描历史、全局漏洞列表、漏洞统计 API。
+- Next.js 管理后台：总览、合约档案、漏洞列表、扫描任务、历史发现任务和自定义规则页面。
 - 多工作表 XLSX 导出：概览、合约档案、部署记录、漏洞记录和扫描历史。
 
 历史回溯和实时监听是两个独立流程：实时监听从当前安全区块初始化并持续追踪，历史回溯由用户指定范围。真实 RPC 节点的 trace 能力取决于供应商配置；CI 使用模拟 JSON-RPC 验证历史发现、持续追块、源码 outbox 和代理关系，主网只读 smoke test 目前验证链 ID 和区块高度，不代表已验证所有主网内部创建场景。自动批量源码采集需要 Etherscan API Key。
@@ -86,6 +87,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
    ```
 
 5. 检查 API：`http://localhost:3000/health`。
+6. 打开管理后台：`http://localhost:3001`。
 
 Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012`，再运行 `docker compose -f deploy/docker-compose.yml --profile mythril up -d`。提交扫描任务时将 `analysisProfile` 设置为 `deep`。
 
@@ -101,7 +103,7 @@ Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER
 - `GET /api/v1/stats`：查询统计数据。
 - `GET /api/v1/exports/contracts.xlsx`：导出 Excel 工作簿。
 
-详细请求格式和限制见[API 文档](docs/api.md)。当前 API 尚未实现身份认证，不要将 API 端口直接暴露到公网。
+详细请求格式和限制见[API 文档](docs/api.md)。生产环境必须配置至少 32 个字符的 `API_ACCESS_TOKEN`。管理后台通过 Next.js 服务端代理转发请求，Token 不会下发到浏览器；当前仍是单一服务级密钥，不是多用户权限系统。
 
 ## 文档
 

@@ -50,6 +50,21 @@ services:
       retries: 10
       start_period: 30s
     restart: unless-stopped
+  web:
+    image: node:22-alpine
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    command: sh -c "corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm install && pnpm --filter @chainsentinel/web dev"
+    environment:
+      CHAIN_SENTINEL_API_URL: http://api:3000
+      CHAIN_SENTINEL_API_TOKEN: ${API_ACCESS_TOKEN:-}
+    ports:
+      - "3001:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
   worker:
     image: node:22-alpine
     working_dir: /workspace

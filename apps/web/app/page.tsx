@@ -1,0 +1,220 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules";
+type Json = Record<string, any>;
+const tabs: Array<{ id: Tab; label: string; icon: string }> = [
+  { id: "overview", label: "总览", icon: "◫" },
+  { id: "contracts", label: "合约档案", icon: "◇" },
+  { id: "findings", label: "漏洞列表", icon: "⚑" },
+  { id: "scans", label: "扫描任务", icon: "⌁" },
+  { id: "discovery", label: "链上发现", icon: "⌖" },
+  { id: "rules", label: "自定义规则", icon: "⚙" }
+];
+
+async function api(path: string, init?: RequestInit): Promise<Json> {
+  const response = await fetch(path, { ...init, cache: "no-store", headers: {
+    ...(init?.body ? { "content-type": "application/json" } : {}),
+    ...init?.headers
+  }});
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok) {
+    const body = type.includes("json") ? await response.json() : { error: await response.text() };
+    throw new Error(body.message ?? body.error ?? `HTTP ${response.status}`);
+  }
+  return type.includes("json") ? response.json() : {};
+}
+
+function short(value: unknown, size = 12): string {
+  const text = String(value ?? "—");
+  return text.length > size * 2 ? `${text.slice(0, size)}…${text.slice(-size)}` : text;
+}
+function date(value: unknown): string {
+  if (!value) return "—";
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.valueOf()) ? String(value) : parsed.toLocaleString("zh-CN");
+}
+function statusClass(value: unknown): string {
+  const text = String(value ?? "").toLowerCase();
+  if (["completed", "verified", "supported"].includes(text)) return "status good";
+  if (["failed", "critical", "high", "unsupported"].includes(text)) return "status bad";
+  if (["running", "queued", "pending", "paused", "medium"].includes(text)) return "status warn";
+  return "status";
+}
+
+export default function Home() {
+  const [active, setActive] = useState<Tab>("overview");
+  const [data, setData] = useState<Json>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [chain, setChain] = useState("ethereum");
+  const [startBlock, setStartBlock] = useState("19000000");
+  const [endBlock, setEndBlock] = useState("19000100");
+  const [ruleId, setRuleId] = useState("custom.tx-origin");
+  const [ruleName, setRuleName] = useState("禁止使用 tx.origin 授权");
+  const [ruleSeverity, setRuleSeverity] = useState("high");
+  const [ruleMember, setRuleMember] = useState("origin");
+  const [ruleBase, setRuleBase] = useState("tx");
+  const [scanAddress, setScanAddress] = useState("");
+  const [scanSource, setScanSource] = useState("pragma solidity 0.8.30;\n\ncontract Example {\n    function withdraw() external {\n        require(tx.origin == msg.sender);\n    }\n}");
+  const [scanChain, setScanChain] = useState("ethereum");
+  const [contractSearch, setContractSearch] = useState("");
+
+  const load = useCallback(async (tab: Tab) => {
+    setLoading(true); setError("");
+    try {
+      let result: Json;
+      if (tab === "overview") {
+        const [stats, scans, findings, jobs] = await Promise.all([
+          api("/api/v1/stats"), api("/api/v1/scans?pageSize=8"), api("/api/v1/findings?pageSize=8"),
+          api("/api/v1/discovery/jobs?pageSize=5")
+        ]);
+        result = { stats: stats.data, scans: scans.data, findings: findings.data, jobs: jobs.data };
+      } else if (tab === "contracts") {
+        result = await api(`/api/v1/contracts?page=1&pageSize=50${contractSearch ? `&search=${encodeURIComponent(contractSearch)}` : ""}`);
+      } else if (tab === "findings") {
+        result = await api("/api/v1/findings?page=1&pageSize=100");
+      } else if (tab === "scans") {
+        result = await api("/api/v1/scans?page=1&pageSize=100");
+      } else if (tab === "discovery") {
+        result = await api("/api/v1/discovery/jobs?page=1&pageSize=100");
+      } else {
+        result = await api("/api/v1/custom-rules");
+      }
+      setData(result);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setLoading(false); }
+  }, [contractSearch]);
+
+  useEffect(() => { void load(active); }, [active, load]);
+
+  async function createDiscovery(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/api/v1/discovery/jobs", { method: "POST", body: JSON.stringify({
+        chain, startBlock: Number(startBlock), endBlock: Number(endBlock), chunkSize: 100
+      })});
+      await load("discovery");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function controlJob(id: string, action: "pause" | "resume" | "cancel") {
+    try {
+      await api(`/api/v1/discovery/jobs/${id}/${action}`, { method: "POST", body: "{}" });
+      await load("discovery");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function createRule(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/api/v1/custom-rules", { method: "POST", body: JSON.stringify({
+        id: ruleId, name: ruleName, description: "检测 Solidity 源码中通过 tx.origin 进行身份授权的逻辑。",
+        category: "access-control", severity: ruleSeverity, confidence: "high", enabled: true,
+        match: { type: "member_access", base: ruleBase, member: ruleMember }
+      })});
+      await load("rules");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function toggleRule(rule: Json) {
+    try {
+      await api(`/api/v1/custom-rules/${encodeURIComponent(rule.rule_key)}`, {
+        method: "PUT", body: JSON.stringify({
+          id: rule.rule_key, name: rule.name, description: rule.description, category: rule.category,
+          severity: rule.severity, confidence: rule.confidence, enabled: !rule.enabled,
+          match: rule.definition.match
+        })
+      });
+      await load("rules");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function submitScan(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const result = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({
+        chain: scanChain, address: scanAddress, reason: "manual", compilerVersion: "0.8.30",
+        analysisProfile: "standard", files: [{ path: "src/Example.sol", content: scanSource }]
+      })});
+      setError(`扫描任务已创建：${result.data.taskId}`);
+      setActive("scans");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  const stats = data.stats ?? {};
+  const totals = stats.totals ?? {};
+
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark">CS</div><div><strong>ChainSentinel</strong><small>CONTRACT SECURITY</small></div></div>
+      <div className="nav-label">工作区</div>
+      <nav>{tabs.map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
+      <div className="sidebar-bottom"><span className="pulse"></span> API 控制台代理已启用<small>服务端 Token，不暴露在浏览器</small></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div><div className="eyebrow">EVM SECURITY OPERATIONS</div><h1>{tabs.find(t => t.id === active)?.label}</h1></div>
+        <div className="top-actions"><span className="live-dot"></span><span>控制台在线</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a></div>
+      </header>
+      {error && <div className="notice" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
+      {loading && <div className="loading-line"></div>}
+
+      {active === "overview" && <div className="content">
+        <section className="hero"><div><div className="eyebrow">SECURITY OVERVIEW</div><h2>让链上合约风险<br/><em>尽早浮出水面。</em></h2><p>自动发现部署、获取已验证源码，并通过多引擎分析持续跟踪风险。</p></div><div className="hero-art"><div className="orb orb-one"></div><div className="orb orb-two"></div><div className="scan-ring"></div><div className="hero-code">0x<br/>EVM<br/>SECURE</div></div></section>
+        <section className="metric-grid">
+          <Metric label="已发现合约" value={totals.contracts ?? "—"} hint="跨链合约档案"/>
+          <Metric label="部署记录" value={totals.deployments ?? "—"} hint="包含代理部署"/>
+          <Metric label="扫描任务" value={totals.scans ?? "—"} hint="多引擎执行记录"/>
+          <Metric label="漏洞记录" value={totals.findings ?? "—"} hint="跨引擎归并结果" accent/>
+        </section>
+        <section className="two-column">
+          <div className="panel"><PanelTitle title="漏洞严重程度" sub="当前归档漏洞分布"/>
+            {(stats.severities ?? []).length ? <div className="severity-list">{stats.severities.map((item: Json) => <div className="severity-row" key={item.severity}><span className={`severity-dot ${item.severity}`}></span><span>{item.severity}</span><strong>{item.count}</strong><div className="bar"><i style={{width:`${Math.min(100, Number(item.count) / Math.max(1, Number(totals.findings)) * 100)}%`}}/></div></div>)}</div> : <Empty text="暂无漏洞统计数据"/>}
+          </div>
+          <div className="panel"><PanelTitle title="链分布" sub="按链统计合约与部署"/>
+            <div className="chain-list">{(stats.chains ?? []).map((item: Json) => <div className="chain-row" key={item.chain_id}><div className="chain-icon">{Number(item.chain_id)===1?"Ξ":Number(item.chain_id)===56?"B":"◉"}</div><div><strong>{Number(item.chain_id)===1?"Ethereum":Number(item.chain_id)===56?"BNB Chain":"Base"}</strong><small>Chain ID {item.chain_id}</small></div><b>{item.contracts}</b><small>合约</small></div>)}</div>
+          </div>
+        </section>
+        <section className="two-column">
+          <div className="panel"><PanelTitle title="最近扫描" sub="最新任务执行状态"/><ScanTable rows={data.scans ?? []}/></div>
+          <div className="panel"><PanelTitle title="最近漏洞" sub="按风险等级排序"/><FindingTable rows={data.findings ?? []}/></div>
+        </section>
+      </div>}
+
+      {active === "contracts" && <div className="content"><div className="toolbar"><div><h2>合约档案</h2><p>查看发现的合约、源码状态和历史扫描情况。</p></div><div className="inline"><input value={contractSearch} onChange={e=>setContractSearch(e.target.value)} placeholder="搜索合约地址"/><button className="button secondary" onClick={()=>void load("contracts")}>搜索</button></div></div>
+        <div className="panel"><table><thead><tr><th>链</th><th>合约地址</th><th>源码</th><th>部署</th><th>扫描</th><th>漏洞</th><th>首次发现</th></tr></thead><tbody>{(data.data ?? []).map((row:Json)=><tr key={row.id}><td>{row.chain_id}</td><td className="mono">{short(row.address,10)}</td><td><Status value={row.source_status ?? (row.is_verified?"verified":"unverified")}/></td><td>{row.deployment_count}</td><td>{row.scan_count}</td><td>{row.finding_count}</td><td>{date(row.first_seen_at)}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无合约记录"/>}</div>
+      </div>}
+
+      {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed/></div></div>}
+
+      {active === "scans" && <div className="content"><div className="toolbar"><div><h2>扫描任务</h2><p>提交源码，或查看自动采集源码触发的扫描任务。</p></div></div>
+        <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="当前 Runner 固定使用 Solidity 0.8.30"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
+        <div className="panel"><PanelTitle title="扫描历史" sub="最近 100 条任务"/><ScanTable rows={data.data ?? []} detailed/></div>
+      </div>}
+
+      {active === "discovery" && <div className="content"><div className="toolbar"><div><h2>链上发现</h2><p>指定区块范围回溯部署记录；实时监控独立运行。</p></div></div>
+        <div className="panel form-panel"><PanelTitle title="创建历史回溯任务" sub="包含起止区块，最多 1,000,001 个区块"/><form className="form-grid compact" onSubmit={createDiscovery}><label>目标链<select value={chain} onChange={e=>setChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>起始区块<input type="number" min="0" value={startBlock} onChange={e=>setStartBlock(e.target.value)}/></label><label>结束区块<input type="number" min="0" value={endBlock} onChange={e=>setEndBlock(e.target.value)}/></label><div className="align-end"><button className="button primary">开始回溯</button></div></form></div>
+        <div className="panel"><PanelTitle title="发现任务" sub="可暂停、恢复或取消"/><table><thead><tr><th>链</th><th>区块范围</th><th>进度</th><th>状态</th><th>Trace</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((job:Json)=><tr key={job.id}><td>{job.chain_id}</td><td className="mono">{job.start_block} – {job.end_block}</td><td className="mono">{job.next_block} / {job.end_block}</td><td><Status value={job.status}/></td><td><Status value={job.trace_status}/></td><td className="actions">{job.status==="running"||job.status==="queued"?<button onClick={()=>void controlJob(job.id,"pause")}>暂停</button>:null}{job.status==="paused"?<button onClick={()=>void controlJob(job.id,"resume")}>恢复</button>:null}{["running","queued","paused"].includes(job.status)?<button className="danger-link" onClick={()=>void controlJob(job.id,"cancel")}>取消</button>:null}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无发现任务"/>}</div>
+      </div>}
+
+      {active === "rules" && <div className="content"><div className="toolbar"><div><h2>自定义漏洞规则</h2><p>使用受限 Solidity AST 匹配规则扩展检测，不执行用户上传代码。</p></div></div>
+        <div className="panel form-panel"><PanelTitle title="新增 AST 规则" sub="首版支持 member_access 和 function_call"/><form className="form-grid" onSubmit={createRule}><label>规则 ID<input value={ruleId} onChange={e=>setRuleId(e.target.value)} required/></label><label>规则名称<input value={ruleName} onChange={e=>setRuleName(e.target.value)} required/></label><label>匹配对象<select value={ruleBase} onChange={e=>setRuleBase(e.target.value)}><option value="tx">tx</option><option value="block">block</option><option value="msg">msg</option></select></label><label>成员名称<input value={ruleMember} onChange={e=>setRuleMember(e.target.value)}/></label><label>严重程度<select value={ruleSeverity} onChange={e=>setRuleSeverity(e.target.value)}><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="informational">Informational</option></select></label><div className="align-end"><button className="button primary">创建规则</button></div></form></div>
+        <div className="panel"><PanelTitle title="规则列表" sub="启用的规则会参与后续扫描"/><table><thead><tr><th>ID</th><th>规则</th><th>类别</th><th>严重程度</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((rule:Json)=><tr key={rule.rule_key}><td className="mono">{rule.rule_key}</td><td>{rule.name}</td><td>{rule.category}</td><td><Status value={rule.severity}/></td><td>v{rule.version}</td><td><Status value={rule.enabled?"enabled":"disabled"}/></td><td><button className="text-button" onClick={()=>void toggleRule(rule)}>{rule.enabled?"停用":"启用"}</button></td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无自定义规则"/>}</div>
+      </div>}
+    </main>
+  </div>;
+}
+
+function Metric({label,value,hint,accent=false}:{label:string;value:unknown;hint:string;accent?:boolean}) {
+  return <div className={accent?"metric accent":"metric"}><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
+}
+function PanelTitle({title,sub}:{title:string;sub:string}) { return <div className="panel-title"><div><h3>{title}</h3><p>{sub}</p></div><span className="panel-mark">CS / 01</span></div>; }
+function Empty({text}:{text:string}) { return <div className="empty">{text}</div>; }
+function Status({value}:{value:unknown}) { return <span className={statusClass(value)}>{String(value ?? "unknown")}</span>; }
+function ScanTable({rows,detailed=false}:{rows:Json[];detailed?:boolean}) {
+  return <table><thead><tr><th>任务 ID</th><th>合约</th><th>状态</th><th>分析配置</th>{detailed&&<th>创建时间</th>}</tr></thead><tbody>{rows.map(row=><tr key={row.id}><td className="mono">{short(row.id,7)}</td><td className="mono">{short(row.address,8)}</td><td><Status value={row.status}/></td><td>{row.analysis_profile ?? "standard"}</td>{detailed&&<td>{date(row.created_at)}</td>}</tr>)}</tbody></table>;
+}
+function FindingTable({rows,detailed=false}:{rows:Json[];detailed?:boolean}) {
+  return <table><thead><tr><th>风险</th><th>漏洞</th><th>合约</th><th>类别</th>{detailed&&<th>源码位置</th>}</tr></thead><tbody>{rows.map(row=><tr key={row.id}><td><Status value={row.severity}/></td><td>{row.title}</td><td className="mono">{short(row.address,7)}</td><td>{row.category}</td>{detailed&&<td className="mono">{row.source_path ?? "—"}:{row.source_line ?? "—"}</td>}</tr>)}</tbody></table>;
+}
