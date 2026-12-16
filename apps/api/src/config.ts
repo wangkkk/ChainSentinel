@@ -69,6 +69,16 @@ export const config = schema.superRefine((value, context) => {
   if (value.EMAIL_VERIFICATION_REQUIRED && (!value.RESEND_API_KEY || !value.EMAIL_FROM)) {
     context.addIssue({ code:"custom",path:["EMAIL_VERIFICATION_REQUIRED"],message:"Email verification requires RESEND_API_KEY and EMAIL_FROM" });
   }
+  const alertRecipients = value.ALERT_EMAIL_TO.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
+  if (alertRecipients.length > 10 || alertRecipients.some((email) => !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+    context.addIssue({ code:"custom",path:["ALERT_EMAIL_TO"],message:"ALERT_EMAIL_TO must contain at most 10 valid email addresses" });
+  }
+  if (value.ALERTS_ENABLED && !(
+    (alertRecipients.length > 0 && value.RESEND_API_KEY && value.EMAIL_FROM) ||
+    (value.ALERT_TELEGRAM_CHAT_ID && value.TELEGRAM_BOT_TOKEN)
+  )) {
+    context.addIssue({ code:"custom",path:["ALERTS_ENABLED"],message:"Enabled internal alerts require a configured operator email or Telegram destination and its provider credentials" });
+  }
   if (value.AUTH_ENCRYPTION_KEY && Buffer.from(value.AUTH_ENCRYPTION_KEY,"base64").length !== 32) {
     context.addIssue({ code:"custom",path:["AUTH_ENCRYPTION_KEY"],message:"AUTH_ENCRYPTION_KEY must be a base64-encoded 32-byte key" });
   }
