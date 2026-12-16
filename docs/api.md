@@ -2,7 +2,25 @@
 
 基础地址：`http://localhost:3000`
 
-除 `GET /health` 外，配置 `API_ACCESS_TOKEN` 后所有 API 路由均要求 Bearer Token；缺失或不正确时返回 HTTP 401。生产环境必须设置至少 32 个字符的随机密钥；请求头格式为 `Authorization: Bearer <token>`。开发环境留空时不启用认证。
+生产环境必须配置至少 32 个字符的随机 `API_ACCESS_TOKEN`，作为管理员级运维凭据。管理后台使用数据库用户会话，不向浏览器暴露该密钥。除 `GET /health` 和 `POST /api/v1/auth/login` 外，API 均要求有效身份；未登录返回 HTTP 401，权限不足返回 HTTP 403。开发环境未配置服务 Token 和 Bootstrap 管理员时保留本地免登录模式。
+
+## 用户认证与权限
+
+- `POST /api/v1/auth/login`：使用邮箱和密码登录，成功后设置 HttpOnly、SameSite=Strict 会话 Cookie。
+- `POST /api/v1/auth/logout`：注销当前会话。
+- `GET /api/v1/auth/me`：查询当前身份和角色。
+- `POST /api/v1/auth/password`：修改当前用户密码，撤销其他会话。
+- `GET /api/v1/users`：管理员列出用户。
+- `POST /api/v1/users`：管理员创建用户，密码至少 12 位。
+- `PATCH /api/v1/users/{userId}`：管理员修改角色或停用/启用账号。停用账号会撤销其全部会话；系统始终保留至少一个启用的管理员。
+- `GET /api/v1/audit-logs`：管理员分页查看登录、密码修改和用户管理审计记录。
+
+角色：
+- `admin`：完整访问权限，包括用户管理和审计日志。
+- `analyst`：读取数据、提交扫描、管理发现任务和自定义规则；不能管理用户或查看审计日志。
+- `viewer`：只读访问。
+
+初次部署可同时设置 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD`。仅当用户表为空时创建初始管理员；不会覆盖现有账号。生产环境 Bootstrap 密码至少 16 位。会话默认 12 小时，可通过 `AUTH_SESSION_TTL_HOURS` 调整（1–720 小时）。
 
 ## 管理后台
 
@@ -177,7 +195,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 ## 安全提示
 
-生产环境必须配置 `API_ACCESS_TOKEN` 并使用 Bearer Token。当前为单一服务级密钥，尚未实现多用户、角色权限和操作审计。
+生产环境必须配置 `API_ACCESS_TOKEN` 并使用 Bearer Token。另提供数据库用户会话和角色权限；服务级 Token 仍是可直接访问 API 的管理员级运维凭据，必须保密。
 
 ## Excel 导出
 
