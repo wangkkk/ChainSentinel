@@ -77,7 +77,7 @@ app.post("/api/v1/scans", async (request, reply) => {
     await client.query("BEGIN");
     const contract = await client.query(
       `INSERT INTO contracts(chain_id, address, is_verified)
-       VALUES ($1, $2, TRUE)
+       VALUES ($1, $2, FALSE)
        ON CONFLICT(chain_id, address) DO UPDATE SET address = EXCLUDED.address
        RETURNING id`,
       [chainId, address]
