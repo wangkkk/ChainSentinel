@@ -11,50 +11,55 @@ def valid_payload():
             "files": [{"path": "src/Example.sol", "content": "pragma solidity ^0.8.30;"}]}
 
 
-def test_health_endpoint_reports_runner_state(monkeypatch):
+def test_health_endpoint_reports_both_runners(monkeypatch):
     class Response:
         status_code = 200
     monkeypatch.setattr(scanner.httpx, "get", lambda *args, **kwargs: Response())
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["runner"] == "ready"
+    assert response.json()["engines"] == {"slither": True, "wake": True}
 
 
-def test_engine_inventory_uses_runner(monkeypatch):
+def test_engine_inventory_lists_both_engines(monkeypatch):
     class Response:
+        def __init__(self, payload): self.payload = payload
         def raise_for_status(self): pass
-        def json(self): return {"slither": True, "slither_version": "0.11.6"}
-    monkeypatch.setattr(scanner.httpx, "get", lambda *args, **kwargs: Response())
+        def json(self): return self.payload
+    def fake_get(url, **kwargs):
+        if url.endswith("/api/v1/engines"):
+            return Response({"slither": True, "slither_version": "0.11.6"})
+        return Response({"engine": "wake", "version": "5.0.0"})
+    monkeypatch.setattr(scanner.httpx, "get", fake_get)
     body = client.get("/api/v1/engines").json()
-    assert body["data"] == [{"id": "slither", "available": True,
-                             "version": "0.11.6", "role": "primary-static"}]
+    assert [item["id"] for item in body["data"]] == ["slither", "wake"]
+    assert all(item["available"] for item in body["data"])
 
 
-def test_valid_bundle_is_forwarded_to_isolated_runner(monkeypatch):
+def test_valid_bundle_is_forwarded_to_both_runners(monkeypatch):
     class Response:
+        def __init__(self, engine): self.engine = engine
         def raise_for_status(self): pass
         def json(self):
-            return {"status": "completed", "engines": [{"engine": "slither", "status": "completed",
-                    "duration_ms": 15, "findings": []}]}
-    captured = {}
+            return {"engine": self.engine, "status": "completed", "duration_ms": 15, "findings": []}
+    captured = []
     def fake_post(url, **kwargs):
-        captured["url"] = url
-        captured["json"] = kwargs["json"]
-        return Response()
+        captured.append((url, kwargs["json"]))
+        return Response("wake" if "wake-runner" in url else "slither")
     monkeypatch.setattr(scanner.httpx, "post", fake_post)
     response = client.post("/api/v1/scan", json=valid_payload())
     assert response.status_code == 200
     assert response.json()["status"] == "completed"
-    assert captured["json"]["address"] == ADDRESS.lower()
-    assert captured["json"]["compiler_version"] == "0.8.30"
+    assert {item[0].split("//")[1].split("/")[0] for item in captured} == {"runner:8010", "wake-runner:8011"}
+    assert all(item[1]["address"] == ADDRESS.lower() for item in captured)
+    assert all(item[1]["compiler_version"] == "0.8.30" for item in captured)
 
 
-def test_runner_unavailable_is_blocked(monkeypatch):
+def test_all_runners_unavailable_is_failed(monkeypatch):
     def fail(*args, **kwargs):
         raise httpx.ConnectError("connection refused")
     monkeypatch.setattr(scanner.httpx, "post", fail)
     response = client.post("/api/v1/scan", json=valid_payload())
-    assert response.json()["status"] == "blocked"
+    assert response.json()["status"] == "failed"
 
 
 def test_rejects_path_traversal():
