@@ -1,6 +1,7 @@
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
-import type { EngineResult, Finding } from "@chainsentinel/shared";
+import type { EngineResult } from "@chainsentinel/shared";
+import type { NormalizedFinding } from "./findings.js";
 import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { persistEngineResults } from "./findings-repository.js";
@@ -89,7 +90,7 @@ const worker = new Worker<ScanJob>(
       }));
 
       const client = await db.connect();
-      let newFindings: Finding[] = [];
+      let newFindings: NormalizedFinding[] = [];
       try {
         await client.query("BEGIN");
         newFindings = await persistEngineResults(client, {
