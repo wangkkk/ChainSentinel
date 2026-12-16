@@ -16,14 +16,20 @@
 | DISCOVERY_QUEUE_NAME | contract-discovery | 历史发现队列名称 |
 | DISCOVERY_WORKER_CONCURRENCY | 1 | 历史发现 Worker 并发数，允许 1–4 |
 | DISCOVERY_BLOCK_DELAY_MS | 100 | 历史发现相邻区块间的等待时间，单位毫秒 |
+| LIVE_MONITOR_ENABLED | true | 是否启用持续区块监控 |
+| LIVE_MONITOR_POLL_INTERVAL_MS | 15000 | 实时监控轮询间隔，允许 3–300 秒 |
+| LIVE_MONITOR_CONFIRMATIONS | 12 | 处理前等待的区块确认数 |
+| LIVE_MONITOR_MAX_BLOCKS_PER_POLL | 20 | 每轮每条链最多处理的区块数 |
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
 | BASE_RPC_URL | 空 | Base RPC 地址 |
-| ETHERSCAN_API_KEY | 空 | 区块浏览器 API Key |
+| ETHERSCAN_API_KEY | 空 | 区块浏览器 API Key，当前尚未接入 |
 | SLITHER_TIMEOUT_SECONDS | 120 | Slither 单次执行超时秒数 |
+| WAKE_TIMEOUT_SECONDS | 120 | Wake 单次执行超时秒数 |
 
 Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
-Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，可通过历史发现 API 创建有限区块范围任务；Worker 会校验 RPC 返回的链 ID。RPC 配置不会自动启动持续区块监听。Etherscan API Key 目前尚未接入源码采集。
+Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
-- `WAKE_TIMEOUT_SECONDS`：Wake 单次分析的超时时间，单位秒，默认 120。
+- `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
+- 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。

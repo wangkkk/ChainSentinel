@@ -83,6 +83,20 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+  live-monitor:
+    image: node:22-alpine
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    command: sh -c 'if [ "$LIVE_MONITOR_ENABLED" = "true" ]; then corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm --filter @chainsentinel/api dev:live-monitor; else echo "Live monitor disabled"; sleep infinity; fi'
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://chainsentinel:${POSTGRES_PASSWORD:-change-me}@postgres:5432/chainsentinel
+      LIVE_MONITOR_ENABLED: ${LIVE_MONITOR_ENABLED:-true}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
   wake-runner:
     build:
       context: ../services/wake-runner
