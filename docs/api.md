@@ -197,6 +197,15 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 生产环境必须配置 `API_ACCESS_TOKEN` 并使用 Bearer Token。另提供数据库用户会话和角色权限；服务级 Token 仍是可直接访问 API 的管理员级运维凭据，必须保密。
 
+## 手动通知发送
+
+通知只通过显式 API 调用发送，不会因发现漏洞或扫描完成而自动外发。仅管理员可调用；调用者必须提供接收地址/Chat ID 和消息正文。系统不维护联系人，也不保存通知投递状态。
+
+- `POST /api/v1/notifications/email`：通过 Resend 发送纯文本邮件。配置 `RESEND_API_KEY` 和 `EMAIL_FROM` 后可用，请求体为 `{ "to": "security@example.org", "subject": "Security notice", "text": "..." }`；`to` 也可传最多 10 个地址的数组。
+- `POST /api/v1/notifications/telegram`：通过 Telegram Bot API 发送消息。配置 `TELEGRAM_BOT_TOKEN`，请求体为 `{ "chatId": "123456", "text": "..." }`；也可配置默认 `TELEGRAM_DEFAULT_CHAT_ID` 后省略 `chatId`。
+
+未配置服务时返回 HTTP 503；提供商失败返回 HTTP 502。请求超时、内容和目标都受限。CI 不会配置真实凭据，也不会发送真实消息。成功调用会记录一条不含正文和明文目标的通用审计事件；不保存投递状态。
+
 ## Excel 导出
 
 `POST /api/v1/exports/jobs`：创建异步导出任务，请求体可传 `{ "chainId": 1 }` 限定链。返回 `202` 和 `exportId`。通过 `GET /api/v1/exports/jobs/{exportId}` 轮询状态；任务完成后响应包含 `downloadUrl`，使用 `GET /api/v1/exports/jobs/{exportId}/download` 下载。仅创建者和管理员可查看/下载；文件默认保留 24 小时，之后返回 410 并由 Worker 清理。单工作表默认最多 100,000 条数据行，可通过 `EXPORT_MAX_ROWS_PER_SHEET` 调整（10,000–500,000）。导出文件存放在 API 与 Export Worker 共享的 `EXPORTS_DIR` 卷中。
