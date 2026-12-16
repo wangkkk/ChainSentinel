@@ -214,6 +214,12 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 未配置服务时返回 HTTP 503；提供商失败返回 HTTP 502。请求超时、内容和目标都受限。CI 不会配置真实凭据，也不会发送真实消息。成功调用会记录一条不含正文和明文目标的通用审计事件；不保存投递状态。
 
+## Foundry / Echidna 深度测试
+
+`POST /api/v1/fuzz-tasks` 创建异步模糊测试任务。请求字段：`chain`、`address`、`contractName`、`files`（Solidity 源文件数组，至少包含 `test/` 下的 Foundry 测试和一个 `echidna_` 前缀的布尔属性）、`testLimit`、`seqLen`、`timeoutSeconds`。源文件总量最多 2 MiB，测试次数最多 100,000，序列长度最多 100，单引擎超时最多 180 秒。当前只提供本地模拟执行，不会连接主网 Fork，也不会广播交易。项目配置由 Runner 强制生成，关闭 FFI 和网络访问。
+
+通过 `GET /api/v1/fuzz-tasks/{taskId}` 查询状态和 Foundry/Echidna 结果。只有任务创建者和管理员可查看。Foundry 测试失败和 Echidna 被证伪的属性会作为独立 findings 返回；测试通过不代表合约安全。
+
 ## Excel 导出
 
 `POST /api/v1/exports/jobs`：创建异步导出任务，请求体可传 `{ "chainId": 1 }` 限定链。返回 `202` 和 `exportId`。通过 `GET /api/v1/exports/jobs/{exportId}` 轮询状态；任务完成后响应包含 `downloadUrl`，使用 `GET /api/v1/exports/jobs/{exportId}/download` 下载。仅创建者和管理员可查看/下载；文件默认保留 24 小时，之后返回 410 并由 Worker 清理。单工作表默认最多 100,000 条数据行，可通过 `EXPORT_MAX_ROWS_PER_SHEET` 调整（10,000–500,000）。导出文件存放在 API 与 Export Worker 共享的 `EXPORTS_DIR` 卷中。
