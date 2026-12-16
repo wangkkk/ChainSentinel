@@ -193,11 +193,19 @@ export default function Home() {
   async function createUser(event: React.FormEvent) {
     event.preventDefault();
     try {
-      await api("/api/v1/users", { method: "POST", body: JSON.stringify({
+      const result = await api("/api/v1/users", { method: "POST", body: JSON.stringify({
         email: newUserEmail, password: newUserPassword, role: newUserRole
       })});
       setNewUserEmail(""); setNewUserPassword("");
+      if (result.data.emailVerificationRequired) setError(result.data.verificationEmailSent ? "账号已创建，验证邮件已发送。" : "账号已创建，但验证邮件未发送；请检查邮件服务配置后重发。");
       await load("users");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function resendVerification(user: Json) {
+    try {
+      await api(`/api/v1/users/${user.id}/verification`, { method: "POST", body: "{}" });
+      setError("验证邮件已发送。");
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
@@ -361,9 +369,9 @@ export default function Home() {
           <div className="align-end"><button className="button primary">创建账号</button></div>
         </form></div>
         <div className="panel"><PanelTitle title="账号列表" sub="停用账号会立即撤销其现有会话"/>
-          <table><thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
+          <table><thead><tr><th>邮箱</th><th>邮箱验证</th><th>角色</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
           {(data.data ?? []).map((user:Json)=><tr key={user.id}>
-            <td>{user.email}</td><td><select disabled={user.id===auth.id} value={user.role} onChange={e=>void updateUser(user,{role:e.target.value})}><option value="admin">管理员</option><option value="analyst">分析员</option><option value="viewer">只读用户</option></select></td>
+            <td>{user.email}</td><td>{user.email_verified_at ? <Status value="verified"/> : <><Status value="unverified"/><button className="text-button" onClick={()=>void resendVerification(user)}>重发验证</button></>}</td><td><select disabled={user.id===auth.id} value={user.role} onChange={e=>void updateUser(user,{role:e.target.value})}><option value="admin">管理员</option><option value="analyst">分析员</option><option value="viewer">只读用户</option></select></td>
             <td><Status value={user.is_active?"active":"disabled"}/></td><td>{date(user.last_login_at)}</td><td>{date(user.created_at)}</td>
             <td><button className="text-button" disabled={user.id===auth.id} onClick={()=>void updateUser(user,{isActive:!user.is_active})}>{user.is_active?"停用":"启用"}</button></td>
           </tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无用户"/>}
