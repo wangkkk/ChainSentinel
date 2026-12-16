@@ -132,7 +132,7 @@ def run(request: RunRequest):
             raw = json.loads(output.read_text(encoding="utf-8"))
             if not isinstance(raw, list):
                 raise ValueError("Expected a JSON array")
-            findings = [normalize(item, root) for item in raw if isinstance(item, dict)]
+            findings = [normalize(item, root) for item in raw if isinstance(item, dict) and not item.get("suppressed", False)]
         except (OSError, json.JSONDecodeError, ValueError) as error:
             return {"engine": "wake", "version": ENGINE_VERSION, "status": "failed", "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": f"Could not parse Wake output: {str(error)[:1000]}"}
         return {"engine": "wake", "version": ENGINE_VERSION, "status": "completed", "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}
