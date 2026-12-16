@@ -11,7 +11,7 @@
 - `GET /api/v1/auth/me`：查询当前身份和角色。
 - `POST /api/v1/auth/password`：修改当前用户密码，撤销其他会话；若账号启用了 MFA，还必须提供当前 TOTP 或未使用的恢复码。
 - `GET /api/v1/auth/mfa/status`：查询当前账号 MFA 状态。
-- `POST /api/v1/auth/mfa/setup`：生成 TOTP 密钥和 otpauth URI（需配置 `AUTH_ENCRYPTION_KEY`）。
+- `POST /api/v1/auth/mfa/setup`：生成 TOTP 密钥和 otpauth URI（需配置 `AUTH_ENCRYPTION_KEY`）；待确认的绑定密钥 15 分钟过期。
 - `POST /api/v1/auth/mfa/enable`：验证 6 位动态口令并启用 MFA，一次性返回 10 个恢复码。
 - `POST /api/v1/auth/mfa/disable`：需当前密码和 TOTP/未使用恢复码才能停用 MFA。
 - `POST /api/v1/auth/email/verify`：使用邮件中的一次性令牌完成邮箱验证。
