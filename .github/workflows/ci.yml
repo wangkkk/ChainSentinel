@@ -22,3 +22,7 @@ jobs:
       - run: pnpm --filter @chainsentinel/api build
       - name: Validate scanner Python syntax
         run: python -m compileall -q services/scanner/app
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose -f deploy/docker-compose.yml config --quiet
