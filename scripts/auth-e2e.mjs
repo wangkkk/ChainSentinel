@@ -92,7 +92,17 @@ const actions = new Set(audit.data.map(entry => entry.action));
 assert(actions.has("auth.login") && actions.has("user.create") && actions.has("auth.password_change"),
   "Audit log must include login, account creation and password change");
 
-const webCookie = await login(webBase, adminEmail, adminPassword);
+let webCookie;
+let webError;
+for (let attempt = 0; attempt < 30 && !webCookie; attempt++) {
+  try {
+    webCookie = await login(webBase, adminEmail, adminPassword);
+  } catch (error) {
+    webError = error;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+assert(webCookie, `Next.js proxy did not become ready: ${webError instanceof Error ? webError.message : webError}`);
 const webMe = await (await request(webBase, "/api/v1/auth/me", { cookie: webCookie })).json();
 assert(webMe.data.authenticated === true && webMe.data.role === "admin",
   "Next.js proxy must forward session cookies and login responses");
