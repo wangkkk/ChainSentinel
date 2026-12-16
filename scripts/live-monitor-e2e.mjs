@@ -1,5 +1,8 @@
 const api = process.env.API_URL ?? "http://127.0.0.1:3000";
 const authHeaders = process.env.API_ACCESS_TOKEN ? { authorization: `Bearer ${process.env.API_ACCESS_TOKEN}` } : {};
+async function apiFetch(url, options = {}) {
+  return fetch(url, { ...options, headers: { ...authHeaders, ...options.headers } });
+}
 const contract = "0x3333333333333333333333333333333333333333";
 
 async function waitFor(check, description, timeoutMs = 45_000) {
@@ -16,7 +19,7 @@ async function waitFor(check, description, timeoutMs = 45_000) {
 }
 
 const detail = await waitFor(async () => {
-  const response = await fetch(`${api}/api/v1/contracts/1/${contract}`);
+  const response = await apiFetch(`${api}/api/v1/contracts/1/${contract}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Contract detail returned HTTP ${response.status}`);
   const payload = await response.json();
