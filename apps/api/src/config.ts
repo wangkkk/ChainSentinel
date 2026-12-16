@@ -9,7 +9,16 @@ const schema = z.object({
   REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
   SCANNER_URL: z.string().url().default("http://127.0.0.1:8000"),
   SCAN_QUEUE_NAME: z.string().default("contract-scans"),
-  SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1)
+  SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+  DISCOVERY_QUEUE_NAME: z.string().default("contract-discovery"),
+  DISCOVERY_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())
 });
 
 export const config = schema.parse(process.env);
+
+export function getChainRpcUrl(chain: "ethereum" | "bsc" | "base"): string | undefined {
+  return { ethereum: config.ETHEREUM_RPC_URL, bsc: config.BSC_RPC_URL, base: config.BASE_RPC_URL }[chain];
+}

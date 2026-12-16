@@ -65,7 +65,22 @@ services:
     depends_on:
       api:
         condition: service_healthy
-      scanner:
+      discovery-worker:
+    image: node:22-alpine
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    command: sh -c "corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm --filter @chainsentinel/api dev:discovery-worker"
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://chainsentinel:${POSTGRES_PASSWORD:-change-me}@postgres:5432/chainsentinel
+      REDIS_URL: redis://redis:6379
+      DISCOVERY_WORKER_CONCURRENCY: ${DISCOVERY_WORKER_CONCURRENCY:-1}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+  scanner:
         condition: service_healthy
     restart: unless-stopped
   scanner:

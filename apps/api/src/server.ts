@@ -1,9 +1,9 @@
 import { randomUUID, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
-import { config } from "./config.js";
+import { config, getChainRpcUrl } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
-import { redis, scanQueue } from "./queue.js";
+import { redis, scanQueue, discoveryQueue } from "./queue.js";
 
 const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024 });
 
@@ -24,11 +24,64 @@ app.get("/health", async (_request, reply) => {
 
 app.get("/api/v1/chains", async () => ({
   data: [
-    { id: "ethereum", name: "Ethereum", chainId: 1, status: "planned" },
-    { id: "bsc", name: "BNB Smart Chain", chainId: 56, status: "planned" },
-    { id: "base", name: "Base", chainId: 8453, status: "planned" }
+    { id: "ethereum", name: "Ethereum", chainId: 1, status: getChainRpcUrl("ethereum") ? "rpc-configured" : "not-configured" },
+    { id: "bsc", name: "BNB Smart Chain", chainId: 56, status: getChainRpcUrl("bsc") ? "rpc-configured" : "not-configured" },
+    { id: "base", name: "Base", chainId: 8453, status: getChainRpcUrl("base") ? "rpc-configured" : "not-configured" }
   ]
 }));
+
+const discoveryRequest = z.object({
+  chain: z.enum(["ethereum", "bsc", "base"]),
+  startBlock: z.number().int().safe().nonnegative(),
+  endBlock: z.number().int().safe().nonnegative(),
+  chunkSize: z.number().int().min(1).max(2000).default(100)
+}).strict().refine((value) => value.endBlock >= value.startBlock, {
+  message: "endBlock must be greater than or equal to startBlock", path: ["endBlock"]
+});
+
+app.post("/api/v1/discovery/jobs", async (request, reply) => {
+  const parsed = discoveryRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid request", details: parsed.error.flatten() });
+  const input = parsed.data;
+  if (!getChainRpcUrl(input.chain)) return reply.code(503).send({
+    error: "RPC_NOT_CONFIGURED", message: `No RPC URL is configured for ${input.chain}.`
+  });
+  const jobId = randomUUID();
+  const chainId = { ethereum: 1, bsc: 56, base: 8453 }[input.chain];
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO discovery_jobs(id,chain_id,start_block,end_block,next_block,chunk_size,status)
+       VALUES ($1,$2,$3,$4,$3,$5,'queued')`,
+      [jobId, chainId, input.startBlock, input.endBlock, input.chunkSize]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK"); throw error;
+  } finally { client.release(); }
+  try {
+    await discoveryQueue.add("discover-range", { jobId }, { jobId: `${jobId}:${input.startBlock}` });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await db.query("UPDATE discovery_jobs SET status='failed',last_error=$2,finished_at=NOW() WHERE id=$1",
+      [jobId, message.slice(0,4000)]);
+    throw error;
+  }
+  return reply.code(202).send({ data: { jobId, chain: input.chain, status: "queued" } });
+});
+
+app.get("/api/v1/discovery/jobs/:jobId", async (request, reply) => {
+  const params = z.object({ jobId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid job ID" });
+  const result = await db.query(
+    `SELECT id,chain_id,start_block,end_block,next_block,chunk_size,status,trace_status,last_error,
+            created_at,started_at,finished_at,updated_at FROM discovery_jobs WHERE id=$1`,
+    [params.data.jobId]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "Discovery job not found" });
+  return { data: result.rows[0] };
+});
 
 const sourceFile = z.object({
   path: z.string().min(1).max(240),
@@ -164,6 +217,7 @@ app.get("/api/v1/scans/:taskId/findings", async (request, reply) => {
 
 app.addHook("onClose", async () => {
   await scanQueue.close();
+  await discoveryQueue.close();
   await redis.quit();
   await closeDatabase();
 });
