@@ -48,8 +48,8 @@ app.post("/api/v1/auth/login", async (request, reply) => {
   );
   await db.query("UPDATE users SET last_login_at=NOW(),updated_at=NOW() WHERE id=$1",[account.id]);
   await db.query(
-    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.login','user',$1)",
-    [account.id,email]
+    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.login','user',$3)",
+    [account.id,email,account.id]
   );
   return reply.header("set-cookie",sessionCookie(token,maxAge,config.NODE_ENV==="production"))
     .header("cache-control","no-store")
@@ -61,8 +61,8 @@ app.post("/api/v1/auth/logout", async (request, reply) => {
   if (user?.sessionId) {
     await db.query("DELETE FROM user_sessions WHERE id=$1",[user.sessionId]);
     await db.query(
-      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.logout','user',$1)",
-      [user.id,user.email]
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.logout','user',$3)",
+      [user.id,user.email,user.id]
     );
   }
   return reply.header("set-cookie",clearSessionCookie(config.NODE_ENV==="production"))
@@ -98,8 +98,8 @@ app.post("/api/v1/auth/password", async (request, reply) => {
   await db.query("UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1",[user.id,passwordHash]);
   await db.query("DELETE FROM user_sessions WHERE user_id=$1 AND id<>$2",[user.id,user.sessionId]);
   await db.query(
-    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.password_change','user',$1)",
-    [user.id,user.email]
+    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.password_change','user',$3)",
+    [user.id,user.email,user.id]
   );
   return reply.send({ data: { changed: true,otherSessionsRevoked: true } });
 });
