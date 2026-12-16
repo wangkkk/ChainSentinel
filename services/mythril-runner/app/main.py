@@ -1,0 +1,225 @@
+import json
+import os
+import re
+import resource
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+ENGINE_VERSION = os.getenv("MYTHRIL_VERSION", "0.24.8")
+SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+TIMEOUT_SECONDS = int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
+MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+app = FastAPI(title="ChainSentinel Mythril Runner", version="0.1.0")
+
+
+class SourceFile(BaseModel):
+    path: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=512_000)
+
+    @field_validator("path")
+    @classmethod
+    def safe_relative_path(cls, value: str) -> str:
+        normalized = value.replace("\\", "/")
+        parts = normalized.split("/")
+        if normalized.startswith("/") or (parts and ":" in parts[0]) or any(
+            part in ("", ".", "..") for part in parts
+        ) or "\x00" in normalized:
+            raise ValueError("source path must be a clean relative path")
+        if not normalized.lower().endswith(".sol"):
+            raise ValueError("Mythril accepts only Solidity source files")
+        return normalized
+
+
+class RunRequest(BaseModel):
+    chain: Literal["ethereum", "bsc", "base"]
+    address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
+    compiler_version: str | None = Field(default=None, max_length=80)
+    contract_name: str | None = Field(default=None, max_length=180)
+    files: list[SourceFile] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_bundle(self):
+        if sum(len(item.content.encode("utf-8")) for item in self.files) > 2 * 1024 * 1024:
+            raise ValueError("source bundle exceeds 2 MiB")
+        if len({item.path for item in self.files}) != len(self.files):
+            raise ValueError("duplicate source paths")
+        return self
+
+
+def set_limits():
+    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_SECONDS + 10, TIMEOUT_SECONDS + 15))
+    resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 * 1024 * 1024, 3 * 1024 * 1024 * 1024))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_OUTPUT_BYTES, MAX_OUTPUT_BYTES))
+    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
+
+
+def choose_entrypoint(files: list[SourceFile], contract_name: str | None) -> SourceFile:
+    if contract_name:
+        pattern = re.compile(
+            rf"\b(?:abstract\s+)?(?:contract|library)\s+{re.escape(contract_name)}\b"
+        )
+        for item in files:
+            if pattern.search(item.content):
+                return item
+    return files[0]
+
+
+def severity(value: str) -> str:
+    normalized = str(value or "").lower()
+    return {
+        "high": "high", "medium": "medium", "low": "low",
+        "informational": "informational", "info": "informational"
+    }.get(normalized, "informational")
+
+
+def category(swc_id: str) -> str:
+    return {
+        "101": "arithmetic", "102": "arithmetic", "103": "arithmetic",
+        "104": "unchecked-call", "105": "access-control", "106": "access-control",
+        "107": "reentrancy", "108": "access-control", "109": "access-control",
+        "110": "access-control", "111": "access-control", "112": "low-level-call",
+        "113": "dos", "114": "transaction-ordering", "115": "access-control",
+        "116": "access-control", "117": "dos", "118": "access-control",
+        "119": "arithmetic", "120": "weak-randomness", "121": "access-control",
+        "122": "access-control", "123": "dos", "124": "access-control",
+        "125": "access-control", "126": "access-control", "127": "control-flow",
+        "128": "timestamp-dependence", "129": "access-control", "130": "dos",
+        "131": "access-control", "132": "access-control", "133": "reentrancy",
+        "134": "dos", "135": "access-control", "136": "access-control",
+        "137": "access-control", "138": "access-control", "139": "access-control",
+        "140": "access-control", "141": "access-control", "142": "access-control",
+        "143": "access-control", "144": "access-control", "145": "access-control",
+        "146": "access-control", "147": "access-control", "148": "access-control",
+        "149": "access-control", "150": "access-control"
+    }.get(swc_id, "other")
+
+
+def parse_findings(payload: dict, entrypoint: str) -> list[dict]:
+    issues = payload.get("issues")
+    if not isinstance(issues, list):
+        raise ValueError("Mythril JSON output does not contain an issues array")
+    findings = []
+    for issue in issues:
+        if not isinstance(issue, dict):
+            continue
+        swc = str(issue.get("swc-id") or issue.get("swc_id") or "unknown").replace("SWC-", "")
+        title = str(issue.get("title") or f"SWC-{swc} finding")
+        description = str(issue.get("description") or title)
+        line = issue.get("lineno") or issue.get("line")
+        if not isinstance(line, int) or line < 1:
+            line = None
+        filename = issue.get("filename") or entrypoint
+        if isinstance(filename, str):
+            filename = Path(filename).name if Path(filename).is_absolute() else filename
+        findings.append({
+            "engine": "mythril",
+            "ruleId": f"swc-{swc}",
+            "category": category(swc),
+            "title": title[:500],
+            "description": description[:12000],
+            "severity": severity(issue.get("severity")),
+            "confidence": "medium",
+            "file": filename,
+            "line": line,
+            "endLine": line,
+            "evidence": str(issue.get("code") or description)[:4000],
+            "raw": issue
+        })
+    return findings
+
+
+@app.get("/health")
+def health():
+    try:
+        version = subprocess.run(["myth", "--version"], capture_output=True, text=True, timeout=5, check=True).stdout.strip()
+        solc = subprocess.run(["solc", "--version"], capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"status": "degraded", "service": "mythril-runner", "error": str(error)[:500]}
+    return {"status": "ok", "service": "mythril-runner", "engine": "mythril",
+            "version": version or ENGINE_VERSION, "solc_version": solc.splitlines()[-1] if solc else "unknown"}
+
+
+@app.get("/api/v1/engine")
+def engine():
+    return {"engine": "mythril", "version": ENGINE_VERSION, "solc_version": SUPPORTED_SOLC}
+
+
+@app.post("/api/v1/run")
+def run(request: RunRequest):
+    started = time.monotonic()
+    if not request.compiler_version:
+        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "skipped",
+                "duration_ms": 0, "findings": [], "error": "compiler_version_missing"}
+    if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", request.compiler_version):
+        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "skipped",
+                "duration_ms": 0, "findings": [], "error": f"Unsupported Solidity compiler: {request.compiler_version}"}
+
+    with tempfile.TemporaryDirectory(prefix="chainsentinel-mythril-") as temporary:
+        root = Path(temporary).resolve()
+        for source in request.files:
+            target = (root / source.path).resolve()
+            if not target.is_relative_to(root):
+                return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                        "duration_ms": 0, "findings": [], "error": "Source path escaped workspace."}
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.content, encoding="utf-8")
+
+        entrypoint = choose_entrypoint(request.files, request.contract_name)
+        target = (root / entrypoint.path).resolve()
+        target_argument = f"{target}:{request.contract_name}" if request.contract_name else str(target)
+        command = [
+            "myth", "analyze", target_argument,
+            "--execution-timeout", str(TIMEOUT_SECONDS),
+            "--max-depth", "22",
+            "--transaction-count", "2",
+            "--no-onchain-data",
+            "--solc-args", f"--allow-paths {root} --base-path {root}",
+            "-o", "json"
+        ]
+        try:
+            completed = subprocess.run(
+                command, cwd=root, env={**os.environ, "NO_COLOR": "1"},
+                capture_output=True, text=True, timeout=TIMEOUT_SECONDS + 20,
+                check=False, preexec_fn=set_limits
+            )
+        except subprocess.TimeoutExpired:
+            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": f"Mythril timed out after {TIMEOUT_SECONDS} seconds."}
+        except OSError as error:
+            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                    "error": f"Could not start Mythril: {str(error)[:500]}"}
+
+        output = completed.stdout.strip()
+        try:
+            payload = json.loads(output)
+        except json.JSONDecodeError:
+            start, end = output.find("{"), output.rfind("}")
+            if start < 0 or end <= start:
+                error = (completed.stderr or output or "Mythril returned no JSON output.")[-4000:]
+                return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                        "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": error}
+            try:
+                payload = json.loads(output[start:end + 1])
+            except json.JSONDecodeError:
+                error = (completed.stderr or output or "Mythril returned invalid JSON.")[-4000:]
+                return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                        "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": error}
+        try:
+            findings = parse_findings(payload, entrypoint.path)
+        except ValueError as error:
+            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": str(error)}
+        if len(completed.stdout.encode("utf-8")) > MAX_OUTPUT_BYTES:
+            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": "Mythril output exceeded the size limit."}
+        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "completed",
+                "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}

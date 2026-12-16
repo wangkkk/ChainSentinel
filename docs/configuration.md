@@ -31,10 +31,14 @@
 | SOURCE_FETCH_RETRY_DELAY_SECONDS | 30 | 源码采集失败后的重试间隔 |
 | SLITHER_TIMEOUT_SECONDS | 120 | Slither 单次执行超时秒数 |
 | WAKE_TIMEOUT_SECONDS | 120 | Wake 单次执行超时秒数 |
+| MYTHRIL_RUNNER_URL | 空 | 可选 Mythril Runner 地址；留空时 deep profile 会阻塞 |
+| MYTHRIL_RUNNER_TIMEOUT_SECONDS | 220 | Scanner 等待 Mythril Runner 的超时秒数 |
+| MYTHRIL_TIMEOUT_SECONDS | 180 | Mythril 单次符号执行超时秒数 |
 
 Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
 Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
 - `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
+- Mythril 默认不启动。配置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012` 后，使用 `docker compose --profile mythril up -d` 启动可选服务。Mythril Runner 的内存上限为 4 GiB，资源不足时不要与高并发扫描同时运行。
 - 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。自动批量源码采集仅使用 Etherscan API V2，按请求间隔限速；未配置 API Key 时标记为 not_configured。Sourcify API v2 仅用于单合约按需查询，不用于遍历大量地址。

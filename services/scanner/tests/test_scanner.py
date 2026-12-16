@@ -11,16 +11,17 @@ def valid_payload():
             "files": [{"path": "src/Example.sol", "content": "pragma solidity ^0.8.30;"}]}
 
 
-def test_health_endpoint_reports_both_runners(monkeypatch):
+def test_health_endpoint_reports_required_runners(monkeypatch):
     class Response:
         status_code = 200
     monkeypatch.setattr(scanner.httpx, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["engines"] == {"slither": True, "wake": True}
 
 
-def test_engine_inventory_lists_both_engines(monkeypatch):
+def test_engine_inventory_includes_optional_mythril(monkeypatch):
     class Response:
         def __init__(self, payload): self.payload = payload
         def raise_for_status(self): pass
@@ -30,12 +31,14 @@ def test_engine_inventory_lists_both_engines(monkeypatch):
             return Response({"slither": True, "slither_version": "0.11.6"})
         return Response({"engine": "wake", "version": "5.0.0"})
     monkeypatch.setattr(scanner.httpx, "get", fake_get)
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
     body = client.get("/api/v1/engines").json()
-    assert [item["id"] for item in body["data"]] == ["slither", "wake"]
-    assert all(item["available"] for item in body["data"])
+    assert [item["id"] for item in body["data"]] == ["slither", "wake", "mythril"]
+    assert all(item["available"] for item in body["data"][:2])
+    assert body["data"][2]["available"] is False
 
 
-def test_valid_bundle_is_forwarded_to_both_runners(monkeypatch):
+def test_valid_standard_bundle_is_forwarded_to_static_runners(monkeypatch):
     class Response:
         def __init__(self, engine): self.engine = engine
         def raise_for_status(self): pass
@@ -46,12 +49,46 @@ def test_valid_bundle_is_forwarded_to_both_runners(monkeypatch):
         captured.append((url, kwargs["json"]))
         return Response("wake" if "wake-runner" in url else "slither")
     monkeypatch.setattr(scanner.httpx, "post", fake_post)
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
     response = client.post("/api/v1/scan", json=valid_payload())
     assert response.status_code == 200
     assert response.json()["status"] == "completed"
     assert {item[0].split("//")[1].split("/")[0] for item in captured} == {"runner:8010", "wake-runner:8011"}
     assert all(item[1]["address"] == ADDRESS.lower() for item in captured)
     assert all(item[1]["compiler_version"] == "0.8.30" for item in captured)
+
+
+def test_deep_profile_calls_mythril_when_enabled(monkeypatch):
+    class Response:
+        def __init__(self, engine): self.engine = engine
+        def raise_for_status(self): pass
+        def json(self):
+            return {"engine": self.engine, "status": "completed", "duration_ms": 25, "findings": []}
+    captured = []
+    def fake_post(url, **kwargs):
+        captured.append(url)
+        return Response("mythril" if "mythril-runner" in url else "static")
+    monkeypatch.setattr(scanner.httpx, "post", fake_post)
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "http://mythril-runner:8012")
+    response = client.post("/api/v1/scan", json={**valid_payload(), "analysis_profile": "deep"})
+    assert response.json()["status"] == "completed"
+    assert any("mythril-runner:8012" in url for url in captured)
+    assert len(captured) == 3
+
+
+def test_deep_profile_is_blocked_when_mythril_is_not_enabled(monkeypatch):
+    class Response:
+        def __init__(self, engine): self.engine = engine
+        def raise_for_status(self): pass
+        def json(self):
+            return {"engine": self.engine, "status": "completed", "duration_ms": 25, "findings": []}
+    monkeypatch.setattr(scanner.httpx, "post", lambda url, **kwargs: Response("static"))
+    monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
+    response = client.post("/api/v1/scan", json={**valid_payload(), "analysis_profile": "deep"})
+    body = response.json()
+    assert body["status"] == "blocked"
+    assert body["engines"][-1]["engine"] == "mythril"
+    assert body["engines"][-1]["status"] == "skipped"
 
 
 def test_all_runners_unavailable_is_failed(monkeypatch):

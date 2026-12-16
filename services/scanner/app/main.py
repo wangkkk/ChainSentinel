@@ -6,11 +6,13 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-app = FastAPI(title="ChainSentinel Scanner", version="0.5.0")
+app = FastAPI(title="ChainSentinel Scanner", version="0.6.0")
 RUNNER_URL = os.getenv("RUNNER_URL", "http://runner:8010").rstrip("/")
 WAKE_RUNNER_URL = os.getenv("WAKE_RUNNER_URL", "http://wake-runner:8011").rstrip("/")
+MYTHRIL_RUNNER_URL = os.getenv("MYTHRIL_RUNNER_URL", "").rstrip("/")
 RUNNER_TIMEOUT_SECONDS = float(os.getenv("RUNNER_TIMEOUT_SECONDS", "150"))
 WAKE_RUNNER_TIMEOUT_SECONDS = float(os.getenv("WAKE_RUNNER_TIMEOUT_SECONDS", "150"))
+MYTHRIL_RUNNER_TIMEOUT_SECONDS = float(os.getenv("MYTHRIL_RUNNER_TIMEOUT_SECONDS", "220"))
 
 
 class SourceFile(BaseModel):
@@ -32,6 +34,8 @@ class ScanRequest(BaseModel):
     address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
     files: list[SourceFile] = Field(min_length=1, max_length=100)
     compiler_version: str | None = Field(default=None, max_length=80)
+    contract_name: str | None = Field(default=None, max_length=180)
+    analysis_profile: Literal["standard", "deep"] = "standard"
 
     @model_validator(mode="after")
     def validate_bundle(self):
@@ -74,7 +78,12 @@ def health():
             ready[name] = httpx.get(f"{url}/health", timeout=2.0).status_code == 200
         except httpx.HTTPError:
             ready[name] = False
-    healthy = all(ready.values())
+    if MYTHRIL_RUNNER_URL:
+        try:
+            ready["mythril"] = httpx.get(f"{MYTHRIL_RUNNER_URL}/health", timeout=2.0).status_code == 200
+        except httpx.HTTPError:
+            ready["mythril"] = False
+    healthy = ready.get("slither", False) and ready.get("wake", False)
     return JSONResponse(status_code=200 if healthy else 503, content={
         "status": "ok" if healthy else "degraded", "service": "scanner", "engines": ready
     })
@@ -83,9 +92,9 @@ def health():
 @app.get("/api/v1/engines")
 def engines():
     inventory = []
-    for name, url, endpoint in (
-        ("slither", RUNNER_URL, "/api/v1/engines"),
-        ("wake", WAKE_RUNNER_URL, "/api/v1/engine")
+    for name, url, endpoint, role in (
+        ("slither", RUNNER_URL, "/api/v1/engines", "primary-static"),
+        ("wake", WAKE_RUNNER_URL, "/api/v1/engine", "secondary-static")
     ):
         try:
             response = httpx.get(f"{url}{endpoint}", timeout=5.0)
@@ -94,10 +103,21 @@ def engines():
             available = bool(details.get("slither", True))
             inventory.append({"id": name, "available": available,
                               "version": details.get("slither_version") or details.get("version"),
-                              "role": "primary-static" if name == "slither" else "secondary-static"})
+                              "role": role})
         except httpx.HTTPError as error:
-            inventory.append({"id": name, "available": False, "role": "primary-static" if name == "slither" else "secondary-static",
-                              "error": str(error)[:500]})
+            inventory.append({"id": name, "available": False, "role": role, "error": str(error)[:500]})
+    if not MYTHRIL_RUNNER_URL:
+        inventory.append({"id": "mythril", "available": False, "enabled": False, "role": "symbolic-execution"})
+    else:
+        try:
+            response = httpx.get(f"{MYTHRIL_RUNNER_URL}/api/v1/engine", timeout=5.0)
+            response.raise_for_status()
+            details = response.json()
+            inventory.append({"id": "mythril", "available": True, "enabled": True,
+                              "version": details.get("version"), "role": "symbolic-execution"})
+        except httpx.HTTPError as error:
+            inventory.append({"id": "mythril", "available": False, "enabled": True,
+                              "role": "symbolic-execution", "error": str(error)[:500]})
     return {"data": inventory}
 
 
@@ -106,6 +126,7 @@ def scan(request: ScanRequest):
     payload = {
         "chain": request.chain, "address": request.address.lower(),
         "compiler_version": request.compiler_version,
+        "contract_name": request.contract_name,
         "files": [item.model_dump() for item in request.files]
     }
     wake_payload = {**payload, "files": [
@@ -115,20 +136,37 @@ def scan(request: ScanRequest):
         "engine": "wake", "status": "skipped", "findings": [], "duration_ms": 0,
         "error": "No Solidity source files were provided to Wake."
     }
-    engines = [
+    engine_results = [
         _engine_call(RUNNER_URL, "slither", payload, RUNNER_TIMEOUT_SECONDS),
         wake_result
     ]
-    statuses = [item.get("status") for item in engines]
-    if "completed" in statuses:
+
+    if request.analysis_profile == "deep":
+        if not MYTHRIL_RUNNER_URL:
+            mythril_result = {
+                "engine": "mythril", "status": "skipped", "findings": [], "duration_ms": 0,
+                "error": "Mythril is not enabled. Start the optional Mythril runner to use the deep profile."
+            }
+        else:
+            mythril_result = _engine_call(
+                MYTHRIL_RUNNER_URL, "mythril", payload, MYTHRIL_RUNNER_TIMEOUT_SECONDS
+            )
+        engine_results.append(mythril_result)
+
+    statuses = [item.get("status") for item in engine_results]
+    if request.analysis_profile == "deep" and engine_results[-1].get("status") == "skipped":
+        status = "blocked"
+    elif request.analysis_profile == "deep" and engine_results[-1].get("status") != "completed":
+        status = "failed"
+    elif "completed" in statuses:
         status = "completed"
     elif statuses and all(value == "skipped" for value in statuses):
         status = "blocked"
     else:
         status = "failed"
-    errors = [f"{item.get('engine')}: {item.get('error')}" for item in engines if item.get("error")]
+    errors = [f"{item.get('engine')}: {item.get('error')}" for item in engine_results if item.get("error")]
     return {
         "chain": request.chain, "address": request.address.lower(), "status": status,
         "message": "; ".join(errors)[:2000] if errors else None,
-        "engines": engines
+        "engines": engine_results
     }

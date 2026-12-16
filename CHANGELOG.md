@@ -7,7 +7,7 @@
 ### 新增
 
 - 漏洞标准分类、引擎无关指纹、事务性漏洞与证据持久化。
-- 独立 Slither Runner 和 Wake Runner，统一解析引擎输出并保留原始证据。
+- 独立 Slither Runner、Wake Runner 和 Mythril Runner，统一解析引擎输出并保留原始证据。Mythril 只在 deep profile 中按需启用。
 - 历史区块发现任务 API 和 Worker，支持 Ethereum、BNB Chain、Base 指定区块范围回溯、分批处理、任务游标和 trace 能力降级标记。
 - 实时区块监控进程，支持确认数、安全游标、区块哈希检查和链重组回退。
 - 合约档案分页/详情 API、部署与扫描历史查询、严重程度和链分布统计 API。
@@ -19,6 +19,10 @@
 ### 新增
 
 - Source Worker 通过只读 JSON-RPC 检测 EIP-1967 implementation slot、Beacon implementation() 和 EIP-1167 Minimal Proxy，记录代理与实现合约关系，并将实现合约加入源码采集流程。
+
+### 新增
+
+- Mythril 0.24.8 独立 Runner，使用 Python 3.10 和 solc 0.8.30；新增 `standard` / `deep` 分析配置，深度分析可选追加 Mythril，默认不启动以控制资源开销。
 
 ### 验证
 
@@ -36,9 +40,9 @@
 
 ### 尚未完成
 
-- 实时监控的模拟链端到端验证仍在修复中；真实主网验证目前只覆盖只读 RPC 连通性。
+- 实时监控、源码 outbox 和代理关系已通过模拟 RPC 端到端验证；真实主网验证目前只覆盖只读 RPC 连通性。
 - 自动批量源码采集依赖 Etherscan API Key；尚未验证多个供应商的配额和长期吞吐。
-- Mythril、自定义漏洞规则和多类别检测基准库。
+- 自定义漏洞规则和多类别检测基准库。
 - 代理合约识别与实现地址跟踪。
 - Next.js 管理后台、身份认证、通知审核、Email/Telegram 披露流程。
 - 复杂 Hardhat/Foundry 项目和多 Solidity 编译器版本支持。

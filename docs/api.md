@@ -18,7 +18,7 @@
 
 `POST /api/v1/scans`
 
-调用方必须显式提供源码。区块浏览器自动获取源码的功能尚未实现。手动提交的源码仅作为用户提供的源码保存，不会被标记为浏览器已验证源码。
+调用方必须显式提供源码。手动提交的源码仅作为用户提供的源码保存，不会被标记为浏览器已验证源码。默认执行标准分析；可将 `analysisProfile` 设置为 `deep`，在 Slither 和 Wake 之外追加 Mythril 符号执行。
 
 请求示例：
 
@@ -28,6 +28,8 @@
   "address": "0x0000000000000000000000000000000000000000",
   "reason": "manual",
   "compilerVersion": "0.8.30",
+  "contractName": "Example",
+  "analysisProfile": "standard",
   "files": [
     {
       "path": "src/Example.sol",
@@ -43,6 +45,8 @@
 - `address`：20 字节 EVM 地址。
 - `reason`：`manual`、`deployment` 或 `rescan`，默认是 `manual`。
 - `compilerVersion`：可选的 Solidity 编译器版本。
+- `contractName`：可选，帮助 Mythril 在多文件源码包中选择分析入口。
+- `analysisProfile`：`standard` 或 `deep`，默认 `standard`。`deep` 必须启用 Mythril Runner，否则任务会标记为 `blocked`；已完成的 Slither/Wake 结果仍会保存。
 - `files`：1–100 个相对路径源码文件，内容使用 UTF-8 编码，总大小不得超过 2 MiB。
 
 绝对路径、路径穿越、重复路径、超大文件和未知字段都会被拒绝。
@@ -116,7 +120,7 @@
 
 按链 ID 和地址依次查询 Sourcify API v2、Etherscan API V2。Sourcify 优先；未取得源码时，在配置了 `ETHERSCAN_API_KEY` 的情况下回退到 Etherscan。只接受 Solidity 源文件，并限制最多 100 个文件、总大小 2 MiB。成功获取后会标记源码来源与已验证状态，保存源码版本并创建扫描任务。
 
-当前扫描 Runner 仅预装 Solidity 0.8.30。其他编译器版本的已验证源码仍会保存，但扫描任务会按 Runner 能力明确阻塞，不会使用错误版本编译。
+当前 Slither、Wake 和 Mythril Runner 均仅预装 Solidity 0.8.30。其他编译器版本的已验证源码仍会保存，但扫描任务会按 Runner 能力明确阻塞，不会使用错误版本编译。
 
 ## 自动发现后的源码采集
 

@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 当前已具备手动源码扫描、Slither/Wake 双引擎分析、指定区块范围的历史合约发现、合约档案、漏洞统计和多工作表 Excel 导出。CI 已通过本地模拟 RPC 的历史发现端到端测试，以及 Slither 重入、Wake tx.origin 双引擎扫描入库测试。持续追块、真实 RPC trace 供应商覆盖、源码采集、Mythril、自定义规则、管理后台和通知流程仍在开发中。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义规则、管理后台、认证和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -17,28 +17,31 @@
 ## 当前架构
 
 ```text
-手动提交源码 ───────────┐
-                       ▼
-历史区块发现任务 ──> Fastify API ───── PostgreSQL
-                       │                   │
-                       ▼                   │
-                  BullMQ / Redis            │
-                       │                   │
-                       ▼                   │
-                  扫描 Worker ◄────────────┘
-                       │
-                       ▼
-                 Python 扫描服务
-                       │
-              ┌────────┴────────┐
-              ▼                 ▼
-       Slither Runner       Wake Runner
-        隔离容器              隔离容器
-              └────────┬────────┘
-                       ▼
-               漏洞归一化与证据
-                       │
-               合约档案 / 统计 / XLSX
+历史区块发现 ─┐   实时区块监控 ─┐
+              ▼                ▼
+         Fastify API ───── PostgreSQL
+              │                │
+              ▼                ▼
+          BullMQ / Redis   源码采集 outbox
+              │                │
+              ▼                ▼
+         扫描 Worker       Source Worker
+              │          ┌─────┴─────┐
+              │          ▼           ▼
+              │      代理识别     Etherscan API
+              │          │
+              ▼          ▼
+         Python 扫描服务 ◄── 已验证源码
+              │
+      ┌───────┼─────────────┐
+      ▼       ▼             ▼
+   Slither  Wake        Mythril（可选）
+   Runner   Runner        Runner
+      └───────┼─────────────┘
+              ▼
+        漏洞归一化与证据
+              │
+       合约档案 / 统计 / XLSX
 ```
 
 Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。当前两个引擎均固定使用 Solidity 0.8.30；版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
@@ -46,14 +49,17 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 ## 当前功能
 
 - 手动提交 Solidity 源码并通过 BullMQ 执行扫描。
-- Slither 0.11.6 与 Wake 5.0.0 双引擎静态分析。
+- Slither 0.11.6 与 Wake 5.0.0 双引擎静态分析；可选 Mythril 0.24.8 深度符号执行（deep profile）。
 - 漏洞标准化、跨引擎指纹去重、证据和原始结果持久化。
-- Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务。
+- Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务和持续区块监控。
 - 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。
+- 新发现合约自动写入源码采集 outbox；配置 Etherscan API Key 后按限速策略获取已验证源码并创建扫描任务。
+- 按需通过 Sourcify API v2 查询单个合约，不批量遍历其接口。
+- EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy 识别，记录实现合约关系并加入扫描流程。
 - 合约档案、部署记录、扫描历史、漏洞统计 API。
 - 多工作表 XLSX 导出：概览、合约档案、部署记录、漏洞记录和扫描历史。
 
-历史发现目前是有限区块范围任务，不是持续实时监听；真实 RPC 节点的 trace 能力取决于供应商配置。CI 使用模拟 JSON-RPC 验证任务流程，主网只读 smoke test 目前验证链 ID 和区块高度，不代表已验证所有主网内部创建场景。
+历史回溯和实时监听是两个独立流程：实时监听从当前安全区块初始化并持续追踪，历史回溯由用户指定范围。真实 RPC 节点的 trace 能力取决于供应商配置；CI 使用模拟 JSON-RPC 验证历史发现、持续追块、源码 outbox 和代理关系，主网只读 smoke test 目前验证链 ID 和区块高度，不代表已验证所有主网内部创建场景。自动批量源码采集需要 Etherscan API Key。
 
 ## 技术栈
 
@@ -61,7 +67,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - Fastify、BullMQ、Redis
 - PostgreSQL
 - Python、FastAPI
-- Slither、Wake
+- Slither、Wake、Mythril
 - Docker Compose
 
 ## 快速启动
@@ -79,11 +85,14 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 
 5. 检查 API：`http://localhost:3000/health`。
 
+Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012`，再运行 `docker compose -f deploy/docker-compose.yml --profile mythril up -d`。提交扫描任务时将 `analysisProfile` 设置为 `deep`。
+
 常用接口：
 
 - `POST /api/v1/scans`：提交源码扫描任务。
 - `GET /api/v1/scans/{taskId}`：查询扫描任务。
 - `POST /api/v1/discovery/jobs`：创建历史区块发现任务。
+- `POST /api/v1/contracts/{chainId}/{address}/source-scan`：按需获取已验证源码并扫描。
 - `GET /api/v1/discovery/jobs/{jobId}`：查询发现任务进度。
 - `GET /api/v1/contracts`：分页查询合约档案。
 - `GET /api/v1/contracts/{chainId}/{address}`：查询合约详情。

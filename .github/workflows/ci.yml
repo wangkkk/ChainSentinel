@@ -55,6 +55,12 @@ jobs:
         run: python -m compileall -q services/scanner/app services/runner/app services/wake-runner/app
       - name: Build isolated Wake runner image
         run: docker build -t chainsentinel-wake-runner:test services/wake-runner
+      - name: Build isolated Mythril runner image and run its tests
+        run: |
+          docker build -t chainsentinel-mythril-runner:test services/mythril-runner
+          docker run --rm --read-only --tmpfs /tmp:size=512m --tmpfs /home/mythril/.mythril:size=32m --memory 4g --cpus 1 \
+            -e MYTHRIL_TIMEOUT_SECONDS=60 chainsentinel-mythril-runner:test \
+            python /app/runner_integration_check.py
       - name: Run real Wake detector integration smoke test
         run: |
           docker run --rm --network none --read-only \

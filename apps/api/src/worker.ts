@@ -18,7 +18,7 @@ const worker = new Worker<ScanJob>(
   config.SCAN_QUEUE_NAME,
   async (job) => {
     const taskResult = await db.query(
-      `SELECT st.id, st.status, st.contract_id, st.contract_version_id,
+      `SELECT st.id, st.status, st.analysis_profile, st.contract_id, st.contract_version_id,
               c.chain_id, c.address, cv.source_hash, cv.source_bundle
        FROM scan_tasks st
        JOIN contracts c ON c.id = st.contract_id
@@ -55,9 +55,11 @@ const worker = new Worker<ScanJob>(
             : task.chain_id === "56" || task.chain_id === 56 ? "bsc" : "base",
           address: String(task.address).trim(),
           files,
-          compiler_version: task.source_bundle.compilerVersion ?? null
+          compiler_version: task.source_bundle.compilerVersion ?? null,
+          contract_name: task.source_bundle.contractName ?? null,
+          analysis_profile: task.analysis_profile ?? "standard"
         }),
-        signal: AbortSignal.timeout(320_000)
+        signal: AbortSignal.timeout(600_000)
       });
       if (!response.ok) throw new Error(`Scanner returned HTTP ${response.status}`);
 
@@ -69,14 +71,6 @@ const worker = new Worker<ScanJob>(
           duration_ms?: number; findings?: EngineResult["findings"]; error?: string
         }>
       };
-
-      if (result.status === "blocked") {
-        await db.query(
-          "UPDATE scan_tasks SET status = 'blocked', finished_at = NOW(), error = $2 WHERE id = $1",
-          [job.data.taskId, result.message ?? "Scan blocked by the execution environment."]
-        );
-        return;
-      }
 
       const engines: EngineResult[] = (result.engines ?? []).map((engine) => ({
         engine: engine.engine,
@@ -103,8 +97,9 @@ const worker = new Worker<ScanJob>(
           `UPDATE scan_tasks
            SET status = $2, finished_at = NOW(), error = $3
            WHERE id = $1`,
-          [job.data.taskId, result.status === "failed" ? "failed" : "completed",
-            result.status === "failed" ? (result.message ?? "Scanner execution failed.") : null]
+          [job.data.taskId,
+            result.status === "blocked" ? "blocked" : result.status === "failed" ? "failed" : "completed",
+            result.status !== "completed" ? (result.message ?? "Scanner did not complete all requested engines.") : null]
         );
         await client.query("COMMIT");
       } catch (error) {

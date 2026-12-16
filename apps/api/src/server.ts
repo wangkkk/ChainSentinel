@@ -226,6 +226,8 @@ const scanRequest = z.object({
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/, "Invalid EVM address"),
   reason: z.enum(["manual", "deployment", "rescan"]).default("manual"),
   compilerVersion: z.string().max(80).optional(),
+  contractName: z.string().max(180).optional(),
+  analysisProfile: z.enum(["standard", "deep"]).default("standard"),
   files: z.array(sourceFile).min(1).max(100)
 }).strict().superRefine((value, context) => {
   const totalBytes = value.files.reduce((sum, file) => sum + Buffer.byteLength(file.content, "utf8"), 0);
@@ -327,7 +329,7 @@ app.post("/api/v1/scans", async (request, reply) => {
   const input = parsed.data;
   const address = input.address.toLowerCase();
   const chainId = { ethereum: 1, bsc: 56, base: 8453 }[input.chain];
-  const sourceBundle = { compilerVersion: input.compilerVersion ?? null, files: input.files };
+  const sourceBundle = { compilerVersion: input.compilerVersion ?? null, contractName: input.contractName ?? null, files: input.files };
   const sourceHash = createHash("sha256").update(JSON.stringify(sourceBundle)).digest("hex");
   const taskId = randomUUID();
 
@@ -351,9 +353,9 @@ app.post("/api/v1/scans", async (request, reply) => {
       [contractId, sourceHash, input.compilerVersion ?? null, JSON.stringify(sourceBundle)]
     );
     await client.query(
-      `INSERT INTO scan_tasks(id, contract_id, contract_version_id, status, reason)
-       VALUES ($1, $2, $3, 'queued', $4)`,
-      [taskId, contractId, version.rows[0].id, input.reason]
+      `INSERT INTO scan_tasks(id, contract_id, contract_version_id, status, reason, analysis_profile)
+       VALUES ($1, $2, $3, 'queued', $4, $5)`,
+      [taskId, contractId, version.rows[0].id, input.reason, input.analysisProfile]
     );
     await client.query("COMMIT");
   } catch (error) {
@@ -374,7 +376,7 @@ app.post("/api/v1/scans", async (request, reply) => {
     throw error;
   }
 
-  return reply.code(202).send({ data: { taskId, state: "queued", chain: input.chain, address } });
+  return reply.code(202).send({ data: { taskId, state: "queued", chain: input.chain, address, analysisProfile: input.analysisProfile } });
 });
 
 app.get("/api/v1/scans/:taskId", async (request, reply) => {
@@ -382,7 +384,7 @@ app.get("/api/v1/scans/:taskId", async (request, reply) => {
   if (!params.success) return reply.code(400).send({ error: "Invalid task ID" });
 
   const result = await db.query(
-    `SELECT id, status, reason, created_at, started_at, finished_at, error
+    `SELECT id, status, reason, analysis_profile, created_at, started_at, finished_at, error
      FROM scan_tasks WHERE id = $1`,
     [params.data.taskId]
   );

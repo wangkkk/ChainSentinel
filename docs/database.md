@@ -2,12 +2,19 @@
 
 基础结构位于 `database/001_initial.sql`。增量迁移放在 `database/migrations/`，由 API 启动时执行。已应用版本记录在 `schema_migrations` 表中。
 
+## 核心数据表
+
 | 数据表 | 用途 |
 |---|---|
 | chains | 支持的网络及启用状态 |
-| contracts | 按链 ID 和合约地址唯一标识合约 |
-| contract_versions | 源码和字节码版本快照 |
-| scan_tasks | 扫描任务生命周期及源码版本引用 |
+| contracts | 按链 ID 和合约地址唯一标识合约，记录源码采集状态 |
+| contract_versions | 源码和字节码版本快照，以及源码供应商 |
+| contract_deployments | 部署交易、创建者、区块和 CREATE/CREATE2 方式 |
+| contract_proxy_relations | 代理合约与实现合约的关系 |
+| source_fetch_jobs | 与合约发现事务一起写入的源码采集 outbox |
+| discovery_jobs | 历史区块回溯任务和断点 |
+| chain_cursors | 实时监控专用区块游标和区块哈希 |
+| scan_tasks | 扫描任务生命周期、源码版本和 standard/deep 分析配置 |
 | scan_results | 每个分析引擎的执行结果和原始输出 |
 | vulnerabilities | 去重后的标准化漏洞 |
 | vulnerability_evidence | 关联到引擎执行记录的漏洞证据 |
@@ -17,17 +24,34 @@
 
 - 合约由 `(chain_id, address)` 唯一标识。
 - 合约版本与合约身份分离。源码包以 JSONB 保存，并通过 SHA-256 哈希标识。
-- 扫描任务引用本次提交的确切合约版本。
+- 扫描任务引用本次提交的确切合约版本，并记录 `analysis_profile`。
 - 一个扫描任务可以调用多个引擎，因此任务与引擎结果分开保存。
 - 漏洞根据合约和引擎无关的 fingerprint 去重。指纹包含链、地址、源码哈希、标准漏洞类别、规范化路径和源码行号，不使用引擎专属规则 ID 作为漏洞身份。
 - 每个引擎运行单独保留证据，包括引擎规则 ID、源码范围、代码片段和原始 Finding。
 - 一条漏洞记录可以关联多个引擎的证据。源码版本包含在指纹中，并由漏洞记录引用。
 - 通知默认处于待审核状态。
+- 历史发现与实时监控使用不同的任务进度和游标。
+- 合约发现、部署记录和源码采集 outbox 在同一个数据库事务中提交，避免发现结果成功写入但源码采集任务丢失。
+
+## 增量迁移
+
+| 迁移 | 内容 |
+|---|---|
+| 002_scan_pipeline.sql | 扫描队列、源码包和任务状态扩展 |
+| 003_finding_normalization.sql | 标准化漏洞、证据和引擎无关指纹 |
+| 003_chain_discovery.sql | 历史发现任务、链游标和部署记录 |
+| 004_live_monitor.sql | 实时监控区块哈希和规范链标记 |
+| 005_source_providers.sql | 记录源码供应商 |
+| 006_source_fetch_queue.sql | 源码采集状态和事务性 outbox 队列 |
+| 007_proxy_relations.sql | 代理与实现合约关系 |
+| 008_analysis_profiles.sql | standard/deep 分析配置 |
 
 ## 当前持久化流程
 
 API 使用 PostgreSQL 连接池。提交扫描时，在一个事务中写入或更新合约、保存源码版本并创建 UUID 任务，然后将任务加入 BullMQ。如果队列提交失败，持久化任务会被标记为失败。
 
-Worker 负责记录 `queued`、`running`、`blocked`、`failed` 和 `completed` 状态。引擎结果、漏洞归并、证据和任务最终状态在同一事务中提交。API 通过 `GET /api/v1/scans/{taskId}/findings` 查询指定任务的漏洞。
+历史发现和实时监控在同一个事务中写入部署记录和源码采集 outbox。Source Worker 使用 `FOR UPDATE SKIP LOCKED` 领取任务，获取源码后保存版本并创建扫描任务。没有配置 Etherscan Key 时，源码状态会标记为 `not_configured`。
+
+扫描 Worker 负责记录 `queued`、`running`、`blocked`、`failed` 和 `completed` 状态。引擎结果、漏洞归并、证据和任务最终状态在同一事务中提交。深度分析缺少 Mythril Runner 时，任务标记为 `blocked`，但已经完成的标准引擎结果仍会保存。
 
 迁移执行器会先应用基础结构，再按文件名顺序执行增量 SQL。正式部署前仍需补充备份和迁移回滚流程。

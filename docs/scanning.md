@@ -5,8 +5,8 @@
 1. 校验源码包、文件路径和编译器元数据。
 2. 在隔离 Runner 中执行 Slither，作为主要静态分析引擎。
 3. 在独立隔离 Runner 中执行 Wake，作为第二静态分析引擎。
-4. 后续加入 ChainSentinel 声明式自定义规则，并为每条规则配套正例、反例。
-5. 根据风险和编译元数据，按需触发 Mythril 等深度分析。
+4. 标准分析使用 Slither + Wake；深度分析通过 `analysisProfile=deep` 追加 Mythril 符号执行。
+5. 后续加入 ChainSentinel 声明式自定义规则，并为每条规则配套正例、反例。
 6. 只有在具备合适测试 Harness 和明确安全属性时，才使用 Foundry/Echidna。
 7. 对多引擎结果进行关联、去重和置信度评估，再进入人工审核。
 
@@ -28,9 +28,9 @@ Aderyn 已不再作为默认引擎依赖。新部署不应依赖已归档且不�
 
 ## 当前实现
 
-API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务依次调用 Slither 和 Wake 两个独立 Runner，并将各自的执行状态和 Finding 返回给 Worker。Worker 对每个引擎单独保存结果；一个引擎失败不会抹掉另一个引擎已经完成的结果。
+API 接收受限大小的源码包，校验相对路径、重复路径和文件总量，计算源码哈希并保存为合约版本。BullMQ Worker 读取持久化源码并调用 Python 扫描服务。扫描服务调用 Slither 和 Wake 两个独立 Runner。深度分析配置 `analysis_profile=deep` 时，还会调用可选 Mythril Runner；未启用 Mythril 时深度任务明确返回 blocked，不会把标准分析结果冒充为深度分析。各引擎执行状态和 Finding 独立返回给 Worker。Worker 对每个引擎单独保存结果；一个引擎失败不会抹掉另一个引擎已经完成的结果。
 
-Slither Runner 和 Wake Runner 均是独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Slither Runner 固定预装 Slither 0.11.6 和 solc 0.8.30；Wake Runner 固定预装 eth-wake 5.0.0 和 Wake SVM solc 0.8.30。两个引擎均只在提交的编译器版本匹配时执行，不会在扫描期间联网下载编译器。Wake 与 Slither 位于独立的隔离容器，使用相同的源码包但各自编译和分析。Wake Runner 只接收 `.sol` 文件，不加载用户提供的 Python 插件或 Wake detector。
+Slither Runner、Wake Runner 和 Mythril Runner 均为独立容器，不挂载 Docker Socket，使用非特权用户、只读根文件系统、临时文件系统、丢弃 capabilities、禁止提权和资源限制。Mythril 使用 Python 3.10 和 Mythril 0.24.8，独立安装 Solidity 0.8.30；由于符号执行资源开销较高，默认不启动，需显式启用 `mythril` Compose profile。Slither Runner 固定预装 Slither 0.11.6 和 solc 0.8.30；Wake Runner 固定预装 eth-wake 5.0.0 和 Wake SVM solc 0.8.30。两个引擎均只在提交的编译器版本匹配时执行，不会在扫描期间联网下载编译器。Wake 与 Slither 位于独立的隔离容器，使用相同的源码包但各自编译和分析。Wake Runner 只接收 `.sol` 文件，不加载用户提供的 Python 插件或 Wake detector。
 
 Slither 与 Wake 的输出都会转换为统一 Finding 结构，保留规则 ID、描述、严重程度、置信度、源码位置和原始 JSON。编译失败、超时、输出超限、无效 JSON 和 Runner 不可用均会返回明确状态，不会当作零漏洞。无效 JSON 或 JSON success=false 会将整个引擎结果标记为 failed；JSON success=true 时，即使 Slither 因检测到问题返回非零退出码，也按有效分析结果处理。
 
@@ -42,9 +42,9 @@ Trace 接口不是所有 RPC 节点都开放。发现结果会显式返回 trace
 
 历史发现 API 已接入 BullMQ Worker 和 PostgreSQL：`POST /api/v1/discovery/jobs` 创建指定链和区块范围的任务，`GET /api/v1/discovery/jobs/{jobId}` 查询进度。Worker 按区块批次读取、保存部署记录并更新任务自己的 `next_block`，支持失败重试和断点续扫。CI 使用本地模拟 JSON-RPC 完成任务创建、链 ID 校验、部署发现和数据库持久化的端到端验证。
 
-目前尚未实现持续追块、确认数策略、区块哈希校验和链重组回滚；也尚未对真实 RPC 供应商的 trace 接口进行完整覆盖验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
+实时监控已实现独立进程、确认数、安全游标、区块哈希校验和链重组回退，并通过模拟 RPC 端到端测试。真实 RPC 供应商的 trace 接口仍需逐个验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
 
-## 漏洞归一化与证据
+## Mythril 深度分析\n\n- API 请求可设置 `analysisProfile` 为 `standard` 或 `deep`，默认 `standard`。\n- `standard` 运行 Slither 和 Wake。\n- `deep` 在标准引擎之外追加 Mythril；需要设置 `MYTHRIL_RUNNER_URL` 并使用 `docker compose --profile mythril up -d` 启动可选容器。\n- 当前 Mythril 0.24.8 只使用 Solidity 0.8.30。其他版本会跳过，不能把跳过当成深度扫描完成。\n- Mythril 只分析已提交源码，不会对公开链发送交易。\n\n## 漏洞归一化与证据
 
 引擎 Finding 在写入数据库前转换为共享结构。漏洞类别根据规则 ID 和描述初步推断；引擎规则 ID 保留在证据中。SHA-256 指纹使用链、合约地址、源码包哈希、标准漏洞类别、规范化文件路径和源码行号计算。
 
