@@ -270,7 +270,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=768m,noexec,nosuid,nodev
-      - /home/fuzz:size=512m,uid=10004,gid=10004,mode=0700,noexec,nosuid,nodev
+      - /home/fuzz/.cache:size=256m,uid=10004,gid=10004,mode=0700,noexec,nosuid,nodev
+      - /home/fuzz/.foundry:size=256m,uid=10004,gid=10004,mode=0700,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:
