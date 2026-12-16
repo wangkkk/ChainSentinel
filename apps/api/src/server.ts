@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import { z } from "zod";
 import { config, getChainRpcUrl } from "./config.js";
 import { createReadStream } from "node:fs";
+import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
@@ -593,7 +594,7 @@ app.get("/api/v1/exports/jobs/:exportId/download", async (request, reply) => {
   if (job.status !== "completed" || new Date(job.expires_at).getTime() <= Date.now()) {
     return reply.code(410).send({ error:"export_not_available" });
   }
-  const filePath = `${config.EXPORTS_DIR.replace(/\\\\+$/, "")}/${params.data.exportId}.xlsx`;
+  const filePath = join(config.EXPORTS_DIR, `${params.data.exportId}.xlsx`);
   return reply.header("content-type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     .header("content-disposition",`attachment; filename="chainsentinel-export-${params.data.exportId}.xlsx"`)
     .header("cache-control","private, no-store")
