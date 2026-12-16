@@ -10,7 +10,7 @@
 ## 使用 Docker 启动
 
 1. 将 `.env.example` 复制为 `.env`。
-2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。
+2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。生产环境还必须设置 `API_ACCESS_TOKEN`；首次初始化建议同时设置 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD`。
 3. 执行：
 
    ```bash
@@ -23,6 +23,10 @@
    - 引擎信息：`GET http://localhost:8000/api/v1/engines`
 
 Compose 会启动 PostgreSQL、Redis、API、Worker、Python 扫描服务和隔离 Runner。Worker 在 API 健康检查通过后启动，并在自身容器中通过 Corepack 激活固定版本的 pnpm，再运行队列消费者。CI 还会在无网络的受限容器中执行真实 Slither 冒烟测试：重入样例必须检出 `reentrancy-eth`，正常样例不得出现该规则。Runner 不对宿主机发布端口，只连接内部隔离网络；它不挂载 Docker Socket，容器启用只读根文件系统、临时文件系统、丢弃 Linux capabilities、禁止提权以及 CPU/内存/进程限制。
+
+## 首次登录与账号管理
+
+首次启动且数据库中没有用户时，如果配置了 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD`，API 会创建初始管理员。管理后台使用该账号登录；随后可在“用户管理”中创建分析员和只读账号。未配置 Bootstrap 管理员且处于开发环境时，控制台保留免登录开发模式。生产环境必须使用用户会话或服务级 Bearer Token 访问 API。
 
 ## 提交源码包
 
