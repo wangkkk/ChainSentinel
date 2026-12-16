@@ -55,7 +55,7 @@ services:
     working_dir: /workspace
     volumes:
       - ..:/workspace
-    command: sh -c "until [ -x node_modules/.bin/tsx ]; do sleep 1; done; pnpm --filter @chainsentinel/api dev:worker"
+    command: sh -c "corepack enable && corepack prepare pnpm@9.15.5 --activate && pnpm --filter @chainsentinel/api dev:worker"
     env_file: ../.env
     environment:
       DATABASE_URL: postgresql://chainsentinel:${POSTGRES_PASSWORD:-change-me}@postgres:5432/chainsentinel
