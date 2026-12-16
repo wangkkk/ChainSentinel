@@ -84,3 +84,48 @@
 不同引擎的结果通过链、合约地址、源码哈希、标准漏洞类别、规范化源码路径和行号生成的指纹进行归并。引擎专属规则 ID 只用于证据溯源，不决定漏洞身份。
 
 如果引擎没有报告漏洞，该接口返回空数组。静态扫描没有发现问题，不代表合约绝对安全。
+
+## 历史区块发现任务
+
+`POST /api/v1/discovery/jobs`
+
+创建指定区块范围的历史发现任务。请求示例：
+
+```json
+{
+  "chain": "ethereum",
+  "startBlock": 19000000,
+  "endBlock": 19000100,
+  "chunkSize": 100
+}
+```
+
+- `chain`：`ethereum`、`bsc` 或 `base`。
+- `startBlock` / `endBlock`：包含首尾的区块范围，最多 1,000,001 个区块。
+- `chunkSize`：每个队列批次的区块数，范围 1–2000，默认 100。
+- 对应链必须配置 HTTP/HTTPS RPC URL，否则返回 HTTP 503。
+- Worker 会校验 RPC 的 `eth_chainId`，防止误将其他链的数据写入当前链。
+
+`GET /api/v1/discovery/jobs/{jobId}`
+
+查询任务状态、下一个待扫描区块、trace 能力和最近错误。历史任务支持有限区块范围的分批执行；暂停/恢复和实时追块尚未实现。
+
+## 合约档案
+
+`GET /api/v1/contracts?page=1&pageSize=25&chainId=1&search=0xabc&verified=false`
+
+分页列出合约，可按链、地址片段和源码验证状态筛选。返回部署数、扫描数、漏洞数和最近部署区块。
+
+`GET /api/v1/contracts/{chainId}/{address}`
+
+返回指定链上合约的基本信息、部署记录、最近扫描任务和标准化漏洞列表。
+
+## 统计概览
+
+`GET /api/v1/stats`
+
+返回合约、部署、扫描和漏洞总数，以及漏洞严重程度、链分布和扫描任务状态统计。
+
+## 安全提示
+
+当前 API 尚未实现用户身份认证和权限控制。不要将 API 端口直接暴露到公网；应仅在可信内网或受访问控制的反向代理之后使用。
