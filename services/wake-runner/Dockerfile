@@ -19,4 +19,4 @@ RUN wake svm use 0.8.30
 COPY --chown=wake:wake app ./app
 WORKDIR /app
 EXPOSE 8011
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8011"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8011"]
