@@ -1,5 +1,8 @@
 const api = process.env.API_URL ?? "http://127.0.0.1:3000";
 const authHeaders = process.env.API_ACCESS_TOKEN ? { authorization: `Bearer ${process.env.API_ACCESS_TOKEN}` } : {};
+async function apiFetch(url, options = {}) {
+  return fetch(url, { ...options, headers: { ...authHeaders, ...options.headers } });
+}
 const contract = "0x1111111111111111111111111111111111111111";
 
 async function waitFor(check, description, timeoutMs = 60_000) {
@@ -15,7 +18,7 @@ async function waitFor(check, description, timeoutMs = 60_000) {
   throw new Error(`Timed out waiting for ${description}: ${lastError ?? "condition not met"}`);
 }
 
-const response = await fetch(`${api}/api/v1/discovery/jobs`, {
+const response = await apiFetch(`${api}/api/v1/discovery/jobs`, {
   method: "POST",
   headers: { ...authHeaders, "content-type": "application/json" },
   body: JSON.stringify({ chain: "ethereum", startBlock: 100, endBlock: 100, chunkSize: 10 })
@@ -26,7 +29,7 @@ const jobId = created.data.jobId;
 console.log(`Created discovery job ${jobId}`);
 
 const completed = await waitFor(async () => {
-  const result = await fetch(`${api}/api/v1/discovery/jobs/${jobId}`);
+  const result = await apiFetch(`${api}/api/v1/discovery/jobs/${jobId}`);
   if (!result.ok) throw new Error(`Job lookup returned HTTP ${result.status}`);
   const payload = await result.json();
   if (payload.data.status === "failed") throw new Error(payload.data.last_error ?? "Discovery job failed");
@@ -35,7 +38,7 @@ const completed = await waitFor(async () => {
 
 if (String(completed.next_block) !== "101") throw new Error(`Unexpected next block: ${completed.next_block}`);
 const detail = await waitFor(async () => {
-  const response = await fetch(`${api}/api/v1/contracts/1/${contract}`);
+  const response = await apiFetch(`${api}/api/v1/contracts/1/${contract}`);
   if (!response.ok) throw new Error(`Contract detail returned HTTP ${response.status}`);
   const payload = await response.json();
   return payload.data.contract.source_status === "not_configured" ? payload : null;
@@ -47,51 +50,51 @@ if (detail.data.proxyRelations[0].implementation_address !== "0x4444444444444444
   throw new Error("Minimal-proxy implementation address was not recorded");
 }
 
-const listResponse = await fetch(`${api}/api/v1/contracts?page=1&pageSize=100&chainId=1`);
+const listResponse = await apiFetch(`${api}/api/v1/contracts?page=1&pageSize=100&chainId=1`);
 if (!listResponse.ok) throw new Error(`Contract list returned HTTP ${listResponse.status}`);
 const list = await listResponse.json();
 if (!list.data.some((item) => item.address.toLowerCase() === contract)) throw new Error("Discovered contract missing from archive list");
 
-const scanListResponse = await fetch(`${api}/api/v1/scans?page=1&pageSize=10&chainId=1`);
+const scanListResponse = await apiFetch(`${api}/api/v1/scans?page=1&pageSize=10&chainId=1`);
 if (!scanListResponse.ok) throw new Error(`Scan list returned HTTP ${scanListResponse.status}`);
 const scanList = await scanListResponse.json();
 if (!Array.isArray(scanList.data) || !scanList.pagination) throw new Error("Scan list response is malformed");
 
-const findingsResponse = await fetch(`${api}/api/v1/findings?page=1&pageSize=10&chainId=1`);
+const findingsResponse = await apiFetch(`${api}/api/v1/findings?page=1&pageSize=10&chainId=1`);
 if (!findingsResponse.ok) throw new Error(`Finding list returned HTTP ${findingsResponse.status}`);
 const findingList = await findingsResponse.json();
 if (!Array.isArray(findingList.data) || !findingList.pagination) throw new Error("Finding list response is malformed");
 
-const statsResponse = await fetch(`${api}/api/v1/stats`);
+const statsResponse = await apiFetch(`${api}/api/v1/stats`);
 if (!statsResponse.ok) throw new Error(`Statistics returned HTTP ${statsResponse.status}`);
 const stats = await statsResponse.json();
 if (stats.data.totals.deployments < 1 || stats.data.totals.contracts < 1) throw new Error("Statistics did not include the discovered deployment");
 
-const exportResponse = await fetch(`${api}/api/v1/exports/contracts.xlsx?chainId=1`);
+const exportResponse = await apiFetch(`${api}/api/v1/exports/contracts.xlsx?chainId=1`);
 if (!exportResponse.ok) throw new Error(`Excel export returned HTTP ${exportResponse.status}`);
 if (!exportResponse.headers.get("content-type")?.includes("spreadsheetml.sheet")) throw new Error("Excel export returned the wrong content type");
 const exportBytes = Buffer.from(await exportResponse.arrayBuffer());
 if (exportBytes.length < 100 || exportBytes.readUInt32LE(0) !== 0x04034b50) throw new Error("Excel export is not a valid ZIP/XLSX package");
 
 
-const managedJobResponse = await fetch(`${api}/api/v1/discovery/jobs`, {
+const managedJobResponse = await apiFetch(`${api}/api/v1/discovery/jobs`, {
   method: "POST", headers: { ...authHeaders, "content-type": "application/json" },
   body: JSON.stringify({ chain: "ethereum", startBlock: 100, endBlock: 100000, chunkSize: 1 })
 });
 if (managedJobResponse.status !== 202) throw new Error(`Managed discovery job creation failed: HTTP ${managedJobResponse.status}`);
 const managedJob = (await managedJobResponse.json()).data;
-const pauseResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/pause`, { method: "POST" });
+const pauseResponse = await apiFetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/pause`, { method: "POST" });
 if (!pauseResponse.ok) throw new Error(`Discovery pause failed: HTTP ${pauseResponse.status} ${await pauseResponse.text()}`);
-const paused = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
+const paused = await apiFetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
 if ((await paused.json()).data.status !== "paused") throw new Error("Discovery job did not enter paused state");
-const resumeResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/resume`, { method: "POST" });
+const resumeResponse = await apiFetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/resume`, { method: "POST" });
 if (!resumeResponse.ok) throw new Error(`Discovery resume failed: HTTP ${resumeResponse.status} ${await resumeResponse.text()}`);
-const cancelResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/cancel`, { method: "POST" });
+const cancelResponse = await apiFetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/cancel`, { method: "POST" });
 if (!cancelResponse.ok) throw new Error(`Discovery cancel failed: HTTP ${cancelResponse.status} ${await cancelResponse.text()}`);
-const cancelled = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
+const cancelled = await apiFetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
 const cancelledPayload = await cancelled.json();
 if (cancelledPayload.data.status !== "cancelled") throw new Error("Discovery job did not enter cancelled state");
-const jobsList = await fetch(`${api}/api/v1/discovery/jobs?page=1&pageSize=20&status=cancelled`);
+const jobsList = await apiFetch(`${api}/api/v1/discovery/jobs?page=1&pageSize=20&status=cancelled`);
 if (!jobsList.ok || !(await jobsList.json()).data.some((item) => item.id === managedJob.jobId)) {
   throw new Error("Discovery job list did not return the cancelled job");
 }
