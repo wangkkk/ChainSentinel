@@ -30,14 +30,39 @@ app.post("/api/v1/auth/login", async (request, reply) => {
   const parsed = loginRequest.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: "invalid_login_request" });
   const email = parsed.data.email.trim().toLowerCase();
+  const emailHash = createHash("sha256").update(email).digest("hex");
+  const ipHash = createHash("sha256").update(request.ip).digest("hex");
+  const attempts = await db.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE email_hash=$1)::int AS email_attempts,
+       COUNT(*) FILTER (WHERE ip_hash=$2)::int AS ip_attempts
+     FROM auth_login_attempts
+     WHERE succeeded=FALSE
+       AND attempted_at > NOW() - ($3 * INTERVAL '1 minute')
+       AND (email_hash=$1 OR ip_hash=$2)`,
+    [emailHash,ipHash,config.AUTH_LOGIN_WINDOW_MINUTES]
+  );
+  if (attempts.rows[0].email_attempts >= config.AUTH_LOGIN_MAX_ATTEMPTS ||
+      attempts.rows[0].ip_attempts >= config.AUTH_LOGIN_IP_MAX_ATTEMPTS) {
+    return reply.header("retry-after",String(config.AUTH_LOGIN_WINDOW_MINUTES * 60))
+      .header("cache-control","no-store")
+      .code(429).send({ error: "login_rate_limited", message: "Too many failed login attempts. Try again later." });
+  }
   const result = await db.query(
     "SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1",
     [email]
   );
   const account = result.rows[0];
   if (!account || !account.is_active || !(await verifyPassword(parsed.data.password, account.password_hash))) {
-    return reply.code(401).send({ error: "invalid_credentials", message: "Email or password is incorrect." });
+    await db.query(
+      "INSERT INTO auth_login_attempts(email_hash,ip_hash,succeeded) VALUES($1,$2,FALSE)",
+      [emailHash,ipHash]
+    );
+    await db.query("DELETE FROM auth_login_attempts WHERE attempted_at < NOW() - INTERVAL '7 days'");
+    return reply.header("cache-control","no-store")
+      .code(401).send({ error: "invalid_credentials", message: "Email or password is incorrect." });
   }
+  await db.query("DELETE FROM auth_login_attempts WHERE email_hash=$1 OR ip_hash=$2",[emailHash,ipHash]);
 
   const token = createSessionToken();
   const sessionId = randomUUID();
