@@ -10,8 +10,8 @@ async function forward(request: Request, context: RouteContext): Promise<Respons
   const base = (process.env.CHAIN_SENTINEL_API_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
   const url = `${base}/api/${route}${new URL(request.url).search}`;
   const headers = new Headers({ accept: request.headers.get("accept") ?? "application/json" });
-  const token = process.env.CHAIN_SENTINEL_API_TOKEN;
-  if (token) headers.set("authorization", `Bearer ${token}`);
+  const cookie = request.headers.get("cookie");
+  if (cookie) headers.set("cookie", cookie);
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
 
@@ -24,7 +24,7 @@ async function forward(request: Request, context: RouteContext): Promise<Respons
   try {
     const upstream = await fetch(url, init);
     const responseHeaders = new Headers();
-    for (const name of ["content-type", "content-disposition", "cache-control"]) {
+    for (const name of ["content-type", "content-disposition", "cache-control", "set-cookie"]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
