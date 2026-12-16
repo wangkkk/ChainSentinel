@@ -22,6 +22,10 @@
 - Slither Runner 固定 Slither 0.11.6，Wake Runner 固定 eth-wake 5.0.0；两个引擎当前均使用 Solidity 0.8.30，版本不匹配时明确阻塞或跳过。
 - Worker 区分阻塞任务和执行失败，并保留引擎失败结果。
 
+### 新增
+- Sourcify API v2 与 Etherscan API V2 已验证源码读取适配器，支持多文件 Solidity 源码包规范化及安全限制。
+- 新增按链 ID 和地址获取已验证源码并创建扫描任务的 API。
+
 ### 尚未完成
 - 生产主机上的 Runner 容器运行验证和资源参数调优。
 - API 到数据库的完整端到端扫描测试。

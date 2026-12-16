@@ -23,7 +23,9 @@
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
 | BASE_RPC_URL | 空 | Base RPC 地址 |
-| ETHERSCAN_API_KEY | 空 | 区块浏览器 API Key，当前尚未接入 |
+| SOURCIFY_API_BASE_URL | https://sourcify.dev/server | Sourcify API v2 地址 |
+| ETHERSCAN_API_BASE_URL | https://api.etherscan.io/v2/api | Etherscan API V2 地址 |
+| ETHERSCAN_API_KEY | 空 | Etherscan API Key；不配置时只使用 Sourcify |
 | SLITHER_TIMEOUT_SECONDS | 120 | Slither 单次执行超时秒数 |
 | WAKE_TIMEOUT_SECONDS | 120 | Wake 单次执行超时秒数 |
 
@@ -32,4 +34,4 @@ Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库�
 Runner 当前仅预装 Solidity 0.8.30。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
 - `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
-- 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。
+- 只有配置了对应链 RPC 的链才会启动监控；RPC 必须支持 HTTP/HTTPS JSON-RPC。已验证源码采集优先查询 Sourcify API v2，未命中时可使用 Etherscan API V2；Etherscan API Key 可留空。

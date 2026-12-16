@@ -17,6 +17,9 @@ const schema = z.object({
   LIVE_MONITOR_POLL_INTERVAL_MS: z.coerce.number().int().min(3000).max(300000).default(15000),
   LIVE_MONITOR_CONFIRMATIONS: z.coerce.number().int().min(0).max(10000).default(12),
   LIVE_MONITOR_MAX_BLOCKS_PER_POLL: z.coerce.number().int().min(1).max(500).default(20),
+  SOURCIFY_API_BASE_URL: z.string().url().default("https://sourcify.dev/server"),
+  ETHERSCAN_API_BASE_URL: z.string().url().default("https://api.etherscan.io/v2/api"),
+  ETHERSCAN_API_KEY: z.string().default(""),
   ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional())

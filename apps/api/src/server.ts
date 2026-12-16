@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import { z } from "zod";
 import { config, getChainRpcUrl } from "./config.js";
 import { buildXlsx } from "./xlsx-export.js";
+import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue } from "./queue.js";
 
@@ -232,6 +233,75 @@ const scanRequest = z.object({
     }
     paths.add(normalized);
   }
+});
+
+app.post("/api/v1/contracts/:chainId/:address/source-scan", async (request, reply) => {
+  const params = z.object({
+    chainId: z.coerce.number().int().refine(value => [1, 56, 8453].includes(value)),
+    address: z.string().regex(/^0x[a-fA-F0-9]{40}$/)
+  }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid contract identifier" });
+
+  const { chainId, address } = params.data;
+  const source = await fetchVerifiedSource(chainId, address, {
+    etherscanApiKey: config.ETHERSCAN_API_KEY,
+    sourcifyBaseUrl: config.SOURCIFY_API_BASE_URL,
+    etherscanBaseUrl: config.ETHERSCAN_API_BASE_URL
+  });
+  if (!source) return reply.code(404).send({
+    error: "VERIFIED_SOURCE_NOT_FOUND",
+    message: "Sourcify and Etherscan did not return a verified Solidity source bundle."
+  });
+
+  const sourceBundle = {
+    compilerVersion: source.compilerVersion,
+    provider: source.provider,
+    contractName: source.contractName,
+    files: source.files
+  };
+  const sourceHash = createHash("sha256").update(JSON.stringify(sourceBundle)).digest("hex");
+  const taskId = randomUUID();
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const contract = await client.query(
+      `INSERT INTO contracts(chain_id,address,is_verified) VALUES($1,$2,TRUE)
+       ON CONFLICT(chain_id,address) DO UPDATE SET is_verified=TRUE RETURNING id`,
+      [chainId, address.toLowerCase()]
+    );
+    const version = await client.query(
+      `INSERT INTO contract_versions(contract_id,source_hash,compiler_version,source_bundle,source_provider)
+       VALUES($1,$2,$3,$4,$5)
+       ON CONFLICT(contract_id,source_hash) WHERE source_hash IS NOT NULL
+       DO UPDATE SET source_bundle=EXCLUDED.source_bundle,source_provider=EXCLUDED.source_provider
+       RETURNING id`,
+      [contract.rows[0].id, sourceHash, source.compilerVersion, JSON.stringify(sourceBundle), source.provider]
+    );
+    await client.query(
+      `INSERT INTO scan_tasks(id,contract_id,contract_version_id,status,reason)
+       VALUES($1,$2,$3,'queued','deployment')`,
+      [taskId, contract.rows[0].id, version.rows[0].id]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  try {
+    await scanQueue.add("scan-contract", { taskId }, { jobId: taskId });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await db.query("UPDATE scan_tasks SET status='failed',finished_at=NOW(),error=$2 WHERE id=$1",
+      [taskId, `Queue submission failed: ${message}`]);
+    throw error;
+  }
+  return reply.code(202).send({
+    data: { taskId, chainId, address: address.toLowerCase(), provider: source.provider,
+      compilerVersion: source.compilerVersion, fileCount: source.files.length, state: "queued" }
+  });
 });
 
 app.post("/api/v1/scans", async (request, reply) => {

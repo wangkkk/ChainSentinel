@@ -110,6 +110,14 @@
 
 查询任务状态、下一个待扫描区块、trace 能力和最近错误。历史任务支持有限区块范围的分批执行；暂停/恢复和实时追块尚未实现。
 
+## 自动获取已验证源码并扫描
+
+`POST /api/v1/contracts/{chainId}/{address}/source-scan`
+
+按链 ID 和地址依次查询 Sourcify API v2、Etherscan API V2。Sourcify 优先；未取得源码时，在配置了 `ETHERSCAN_API_KEY` 的情况下回退到 Etherscan。只接受 Solidity 源文件，并限制最多 100 个文件、总大小 2 MiB。成功获取后会标记源码来源与已验证状态，保存源码版本并创建扫描任务。
+
+当前扫描 Runner 仅预装 Solidity 0.8.30。其他编译器版本的已验证源码仍会保存，但扫描任务会按 Runner 能力明确阻塞，不会使用错误版本编译。
+
 ## 合约档案
 
 `GET /api/v1/contracts?page=1&pageSize=25&chainId=1&search=0xabc&verified=false`
