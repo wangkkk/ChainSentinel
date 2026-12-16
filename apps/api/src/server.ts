@@ -1224,6 +1224,7 @@ app.get("/api/v1/scans/:taskId/findings", async (request, reply) => {
 app.addHook("onClose", async () => {
   await scanQueue.close();
   await discoveryQueue.close();
+  await exportQueue.close();
   await redis.quit();
   await closeDatabase();
 });
