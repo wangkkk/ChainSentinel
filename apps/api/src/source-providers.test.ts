@@ -55,12 +55,11 @@ test("falls back to Etherscan V2 when Sourcify has no verified source", async ()
 
 test("rejects unsafe source paths and unsupported addresses", async () => {
   await assert.rejects(() => fetchVerifiedSource(1, "not-an-address"), /Invalid EVM address/);
-  const result = await fetchVerifiedSource(1, address, {
+  await assert.rejects(() => fetchVerifiedSource(1, address, {
     request: async () => new Response(JSON.stringify({
       compilation: { sources: { "../escape.sol": { content: "contract Bad {}" } } }
     }), { status: 200 })
-  });
-  assert.equal(result, null);
+  }), /unsafe file path/);
 });
 
 test("returns no source when both public providers have no result", async () => {
