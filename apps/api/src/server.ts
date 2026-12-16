@@ -5,6 +5,7 @@ import { config, getChainRpcUrl } from "./config.js";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
+import { sendEmailNotification, sendTelegramNotification } from "./notifications.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue, exportQueue } from "./queue.js";
@@ -129,6 +130,62 @@ app.post("/api/v1/auth/password", async (request, reply) => {
     [user.id,user.email,user.id]
   );
   return reply.send({ data: { changed: true,otherSessionsRevoked: true } });
+});
+
+function notificationsAdminOnly(request: import("fastify").FastifyRequest): boolean {
+  return request.authUser?.role === "admin" ||
+    (config.NODE_ENV !== "production" && !config.BOOTSTRAP_ADMIN_EMAIL && !request.authUser);
+}
+
+app.post("/api/v1/notifications/email", async (request, reply) => {
+  if (!notificationsAdminOnly(request)) return reply.code(403).send({ error:"administrator_required" });
+  if (!config.RESEND_API_KEY || !config.EMAIL_FROM) return reply.code(503).send({ error:"email_provider_not_configured" });
+  const parsed = z.object({
+    to: z.union([z.string().email().max(254),z.array(z.string().email().max(254)).min(1).max(10)]),
+    subject: z.string().trim().min(1).max(200),
+    text: z.string().min(1).max(20000)
+  }).strict().safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error:"invalid_email_notification" });
+  try {
+    const result = await sendEmailNotification({
+      apiKey:config.RESEND_API_KEY,from:config.EMAIL_FROM,...parsed.data
+    });
+    const actor=request.authUser;
+    await db.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'notification.email.sent','notification',$3,$4::jsonb)",
+      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",
+       createHash("sha256").update(JSON.stringify(parsed.data.to)).digest("hex"),
+       JSON.stringify({provider:"resend",messageId:result.id})]
+    );
+    return { data:{provider:"resend",messageId:result.id} };
+  } catch {
+    return reply.code(502).send({ error:"email_delivery_failed",message:"The email provider rejected or could not complete the request." });
+  }
+});
+
+app.post("/api/v1/notifications/telegram", async (request, reply) => {
+  if (!notificationsAdminOnly(request)) return reply.code(403).send({ error:"administrator_required" });
+  if (!config.TELEGRAM_BOT_TOKEN) return reply.code(503).send({ error:"telegram_provider_not_configured" });
+  const parsed = z.object({
+    chatId:z.string().min(1).max(128).optional(),
+    text:z.string().min(1).max(4096)
+  }).strict().safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error:"invalid_telegram_notification" });
+  const chatId=parsed.data.chatId ?? config.TELEGRAM_DEFAULT_CHAT_ID;
+  if (!chatId) return reply.code(400).send({ error:"telegram_chat_id_required" });
+  try {
+    const result=await sendTelegramNotification({botToken:config.TELEGRAM_BOT_TOKEN,chatId,text:parsed.data.text});
+    const actor=request.authUser;
+    await db.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'notification.telegram.sent','notification',$3,$4::jsonb)",
+      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",
+       createHash("sha256").update(chatId).digest("hex"),
+       JSON.stringify({provider:"telegram",messageId:result.messageId})]
+    );
+    return { data:{provider:"telegram",messageId:result.messageId} };
+  } catch {
+    return reply.code(502).send({ error:"telegram_delivery_failed",message:"Telegram could not complete the request." });
+  }
 });
 
 app.get("/api/v1/audit-logs", async (request, reply) => {
