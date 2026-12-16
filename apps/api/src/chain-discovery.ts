@@ -188,7 +188,7 @@ interface DebugTrace {
 
 function isUnsupportedMethod(error: unknown): boolean {
   const candidate = error as { code?: number; message?: string };
-  return candidate?.code === -32601 || /method .*not found|does not exist|unsupported/i.test(candidate?.message ?? "");
+  return candidate?.code === -32601 || /method .*not found|method .*not supported|does not exist|unsupported/i.test(candidate?.message ?? "");
 }
 
 function validAddress(value: unknown): value is string {
