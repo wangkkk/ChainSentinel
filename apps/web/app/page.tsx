@@ -59,6 +59,7 @@ export default function Home() {
   const [scanAddress, setScanAddress] = useState("");
   const [scanSource, setScanSource] = useState("pragma solidity 0.8.30;\n\ncontract Example {\n    function withdraw() external {\n        require(tx.origin == msg.sender);\n    }\n}");
   const [scanChain, setScanChain] = useState("ethereum");
+  const [scanProfile, setScanProfile] = useState("standard");
   const [contractSearch, setContractSearch] = useState("");
 
   const load = useCallback(async (tab: Tab) => {
@@ -151,7 +152,7 @@ export default function Home() {
     try {
       const result = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({
         chain: scanChain, address: scanAddress, reason: "manual", compilerVersion: "0.8.30",
-        analysisProfile: "standard", files: [{ path: "src/Example.sol", content: scanSource }]
+        analysisProfile: scanProfile, files: [{ path: "src/Example.sol", content: scanSource }]
       })});
       setError(`扫描任务已创建：${result.data.taskId}`);
       setActive("scans");
@@ -204,7 +205,7 @@ export default function Home() {
       {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed/></div></div>}
 
       {active === "scans" && <div className="content"><div className="toolbar"><div><h2>扫描任务</h2><p>提交源码，或查看自动采集源码触发的扫描任务。</p></div></div>
-        <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="当前 Runner 固定使用 Solidity 0.8.30"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
+        <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="当前 Runner 固定使用 Solidity 0.8.30"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label>分析配置<select value={scanProfile} onChange={e=>setScanProfile(e.target.value)}><option value="standard">标准分析（Slither + Wake）</option><option value="deep">深度分析（追加 Mythril）</option></select></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
         <div className="panel"><PanelTitle title="扫描历史" sub="最近 100 条任务"/><ScanTable rows={data.data ?? []} detailed/></div>
       </div>}
 
