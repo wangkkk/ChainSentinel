@@ -5,6 +5,8 @@ Notable changes are recorded here.
 ## [Unreleased] - 2026-12-16
 
 ### Added
+- Canonical finding categories, engine-independent source-location fingerprints, transactional vulnerability/evidence persistence, and a task-scoped findings API.
+- API unit tests for category normalization, deterministic fingerprints, cross-engine matching, and source-version/location separation.
 - Scanner API validation tests for source paths, duplicate files, bundle size, and address format.
 - PostgreSQL connection pool and startup migration runner with a versioned migration.
 - Transactional scan submission that stores contracts, source versions, and UUID task records.
@@ -18,5 +20,5 @@ Notable changes are recorded here.
 - API health now checks both PostgreSQL and Redis.
 
 ### Not implemented yet
-- Isolated Slither/Aderyn execution, finding normalization and deduplication, automated source acquisition, chain listeners, dashboard, and outbound notifications.
+- Isolated Slither/Aderyn execution, automated source acquisition, chain listeners, dashboard, and outbound notifications. Database-backed finding persistence still needs integration tests against PostgreSQL.
 - Runtime verification of the complete Docker pipeline and API/worker/database integration test coverage.
