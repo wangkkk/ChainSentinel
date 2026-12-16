@@ -1,9 +1,10 @@
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
-import type { EngineResult } from "@chainsentinel/shared";
+import type { EngineResult, Finding } from "@chainsentinel/shared";
 import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { persistEngineResults } from "./findings-repository.js";
+import { sendFindingAlerts } from "./alerts.js";
 
 interface ScanJob { taskId: string }
 
@@ -88,9 +89,10 @@ const worker = new Worker<ScanJob>(
       }));
 
       const client = await db.connect();
+      let newFindings: Finding[] = [];
       try {
         await client.query("BEGIN");
-        await persistEngineResults(client, {
+        newFindings = await persistEngineResults(client, {
           taskId: job.data.taskId,
           contractId: Number(task.contract_id),
           contractVersionId: Number(task.contract_version_id),
@@ -113,6 +115,9 @@ const worker = new Worker<ScanJob>(
         throw error;
       } finally {
         client.release();
+      }
+      if (newFindings.length) {
+        await sendFindingAlerts({chain: String(task.chain_id), address: String(task.address).trim(), findings: newFindings, settings: config});
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
