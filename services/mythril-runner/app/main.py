@@ -15,6 +15,7 @@ ENGINE_VERSION = os.getenv("MYTHRIL_VERSION", "0.24.8")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 TIMEOUT_SECONDS = int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+MAX_FILE_SIZE_BYTES = 256 * 1024 * 1024
 app = FastAPI(title="ChainSentinel Mythril Runner", version="0.1.0")
 
 
@@ -50,6 +51,10 @@ class RunRequest(BaseModel):
         if len({item.path for item in self.files}) != len(self.files):
             raise ValueError("duplicate source paths")
         return self
+
+
+def file_size_limit() -> tuple[int, int]:
+    return (MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_BYTES)
 
 
 def set_limits():

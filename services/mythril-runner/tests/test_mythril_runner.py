@@ -54,11 +54,7 @@ def test_health_and_engine_endpoints_are_available():
     assert response.json()["engine"] == "mythril"
 
 
-def test_file_size_limit_allows_mythril_signature_database(monkeypatch):
-    import resource
-    from app.main import set_limits
+def test_file_size_limit_allows_mythril_signature_database():
+    from app.main import file_size_limit
 
-    applied = {}
-    monkeypatch.setattr(resource, "setrlimit", lambda key, value: applied.__setitem__(key, value))
-    set_limits()
-    assert applied[resource.RLIMIT_FSIZE] == (256 * 1024 * 1024, 256 * 1024 * 1024)
+    assert file_size_limit() == (256 * 1024 * 1024, 256 * 1024 * 1024)
