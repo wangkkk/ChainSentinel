@@ -168,7 +168,7 @@ services:
     tmpfs:
       - /tmp:size=512m,noexec,nosuid,nodev
       - /home/mythril/.mythril:size=512m,noexec,nosuid,nodev
-      - /home/mythril/work:size=256m,noexec,nosuid,nodev
+      - /home/mythril/work:size=256m,uid=10003,gid=10003,mode=0700,noexec,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:
