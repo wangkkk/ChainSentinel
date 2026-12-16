@@ -95,6 +95,7 @@ jobs:
           echo "API_ACCESS_TOKEN=ci-service-token-for-admin-only-123456789" >> .env
           echo "BOOTSTRAP_ADMIN_EMAIL=admin@chainsentinel.test" >> .env
           echo "BOOTSTRAP_ADMIN_PASSWORD=ci-bootstrap-password-long-1234" >> .env
+          sed -i 's/^AUTH_ENCRYPTION_KEY=.*/AUTH_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=/' .env
           docker compose --profile test -f deploy/docker-compose.yml config --quiet
       - name: Start the complete scanning stack
         run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
