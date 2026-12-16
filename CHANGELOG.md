@@ -5,7 +5,7 @@
 ## 未发布 - 2026-12-16
 
 ### 修复
-- 将 Bearer Token 校验真正注册到 Fastify 全局请求钩子；除健康检查外，所有 API 路由在配置密钥时均要求有效 Token，并补充请求级认证测试。
+- 将服务级 Bearer Token 校验注册到 Fastify 全局请求钩子；除健康检查和登录外，API 必须通过服务 Token 或用户会话认证，并按角色检查写入权限。
 - 自定义规则对 `tx.origin` 等嵌套成员访问增加 Slither IR 读取回退，修复 `require(tx.origin == owner)` 场景的漏检，并补充对应单元测试。
 - 修正自定义 AST 规则执行器的 Slither 调用方式：逐个分析 Solidity 源文件，而不是把普通源码目录误当成 Foundry/Hardhat 项目；增加多文件和去重单元测试。
 - 放宽 Mythril 临时签名数据库文件写入上限至 256 MiB，同时保留 10 MiB 分析输出限制，避免初始化阶段因 RLIMIT_FSIZE 过小而失败。
@@ -15,7 +15,7 @@
 - 管理后台扫描表单可选择 `standard` 或 `deep` 分析配置，深度配置会追加 Mythril（需要启用可选 Runner）。
 
 - 增加 Next.js 管理后台，提供总览、合约档案、漏洞列表、扫描任务、历史发现和自定义规则管理，并支持 XLSX 下载。
-- 增加服务级 Bearer Token 认证；生产环境强制配置，Web 通过服务端 API 代理使用密钥。
+- 增加服务级 Bearer Token 运维认证；生产环境强制配置。Web 使用 HttpOnly 用户会话 Cookie，服务级密钥不注入 Web 容器。
 - 增加历史发现任务分页、暂停、恢复和取消 API。
 - 增加全局扫描任务列表和漏洞列表 API，支持分页和筛选。
 - 增加历史发现任务暂停、恢复、取消和列表查询的模拟 RPC E2E 覆盖。
