@@ -131,6 +131,37 @@ app.get("/api/v1/scans/:taskId", async (request, reply) => {
   return { data: result.rows[0] };
 });
 
+app.get("/api/v1/scans/:taskId/findings", async (request, reply) => {
+  const params = z.object({ taskId: z.string().uuid() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid task ID" });
+  const task = await db.query("SELECT id FROM scan_tasks WHERE id = $1", [params.data.taskId]);
+  if (task.rowCount === 0) return reply.code(404).send({ error: "Scan task not found" });
+
+  const result = await db.query(
+    `SELECT v.id, v.fingerprint, v.category, v.title, v.description, v.severity,
+            v.confidence, v.status, v.source_path, v.source_line,
+            v.first_detected_at, v.last_detected_at,
+            COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
+              'engine', sr.engine, 'engineVersion', sr.engine_version,
+              'ruleId', ve.rule_id, 'file', ve.file_path, 'line', ve.line_number,
+              'endLine', ve.end_line, 'column', ve.column_number,
+              'evidence', ve.evidence, 'raw', ve.raw_finding
+            )) FILTER (WHERE ve.id IS NOT NULL), '[]'::jsonb) AS evidence
+     FROM vulnerabilities v
+     JOIN scan_tasks st ON st.contract_id = v.contract_id
+     LEFT JOIN vulnerability_evidence ve ON ve.vulnerability_id = v.id
+     LEFT JOIN scan_results sr ON sr.id = ve.scan_result_id
+     WHERE st.id = $1
+       AND (ve.scan_result_id IS NULL OR ve.scan_result_id IN
+         (SELECT id FROM scan_results WHERE task_id = $1))
+     GROUP BY v.id
+     ORDER BY CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+       WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, v.id`,
+    [params.data.taskId]
+  );
+  return { data: result.rows };
+});
+
 app.addHook("onClose", async () => {
   await scanQueue.close();
   await redis.quit();
