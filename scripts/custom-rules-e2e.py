@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 BASE_URL = os.getenv("CHAIN_SENTINEL_API_URL", "http://127.0.0.1:3000").rstrip("/")
+API_TOKEN = os.getenv("API_ACCESS_TOKEN", "")
 RULE_ID = "ci-tx-origin-e2e"
 ADDRESS = "0x00000000000000000000000000000000000000e3"
 SOURCE = """// SPDX-License-Identifier: MIT
@@ -26,6 +27,8 @@ contract TxOriginAuthorization {
 def request(method: str, path: str, body: dict | None = None) -> dict:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
+    if API_TOKEN:
+        headers["Authorization"] = f"Bearer {API_TOKEN}"
     req = urllib.request.Request(
         f"{BASE_URL}{path}", data=data, method=method, headers=headers
     )
