@@ -101,6 +101,7 @@ assert(mfaSetup.secret && mfaSetup.otpauthUri.startsWith("otpauth://totp/"), "MF
 const mfaEnabledResponse = await request(apiBase, "/api/v1/auth/mfa/enable", { method: "POST", cookie: analystCookie, body: { code: totp(mfaSetup.secret) } });
 await expectStatus(mfaEnabledResponse, 200, "Enable TOTP MFA");
 const recoveryCodes = (await mfaEnabledResponse.json()).data.recoveryCodes;
+await expectStatus(await request(apiBase, "/api/v1/auth/password", { method: "POST", cookie: analystCookie, body: { currentPassword: analystPassword, newPassword: "analyst-new-password-1234" } }), 401, "Require MFA reauthentication for password changes");
 assert(Array.isArray(recoveryCodes) && recoveryCodes.length === 10, "MFA must issue ten one-time recovery codes");
 await expectStatus(await request(apiBase, "/api/v1/auth/login", { method: "POST", body: { email: analystEmail, password: analystPassword } }), 401, "Require MFA during login");
 const analystMfaCookie = await loginWithMfa(apiBase, analystEmail, analystPassword, mfaSetup.secret);
