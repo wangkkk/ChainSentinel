@@ -17,3 +17,4 @@ const defaultJobOptions = {
 export const scanQueue = new Queue(config.SCAN_QUEUE_NAME, { connection: redis, defaultJobOptions });
 export const discoveryQueue = new Queue(config.DISCOVERY_QUEUE_NAME, { connection: redis, defaultJobOptions });
 export const exportQueue = new Queue(config.EXPORT_QUEUE_NAME, { connection: redis, defaultJobOptions });
+export const fuzzQueue = new Queue(config.FUZZ_QUEUE_NAME, { connection: redis, defaultJobOptions });
