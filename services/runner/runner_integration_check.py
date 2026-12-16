@@ -9,12 +9,12 @@ from app.main import RunRequest, run_slither
 ADDRESS = "0x0000000000000000000000000000000000000001"
 
 
-def scan(source: str) -> dict:
+def scan(files: list[dict]) -> dict:
     request = RunRequest(
         chain="base",
         address=ADDRESS,
         compiler_version="0.8.30",
-        files=[{"path": "src/Smoke.sol", "content": source}],
+        files=files,
     )
     return run_slither(request)
 
@@ -49,14 +49,17 @@ contract SimpleCounter {
 }
 """
 
-vulnerable_result = scan(vulnerable_source)
+vulnerable_result = scan([
+    {"path": "src/Helper.sol", "content": "pragma solidity 0.8.30; contract Helper {}"},
+    {"path": "src/Smoke.sol", "content": vulnerable_source},
+])
 assert vulnerable_result["status"] == "completed", vulnerable_result
 vulnerable_engine = vulnerable_result["engines"][0]
 assert vulnerable_engine["status"] == "completed", vulnerable_result
 vulnerable_rules = {item["ruleId"] for item in vulnerable_engine["findings"]}
 assert "reentrancy-eth" in vulnerable_rules, vulnerable_result
 
-safe_result = scan(safe_source)
+safe_result = scan([{"path": "src/Safe.sol", "content": safe_source}])
 assert safe_result["status"] == "completed", safe_result
 safe_engine = safe_result["engines"][0]
 assert safe_engine["status"] == "completed", safe_result

@@ -116,3 +116,36 @@ def test_valid_slither_json_with_findings_is_completed_even_on_nonzero_exit(monk
     assert result["status"] == "completed"
     assert result["engines"][0]["status"] == "completed"
     assert result["engines"][0]["findings"][0]["ruleId"] == "reentrancy-eth"
+
+
+def test_scans_each_solidity_file_and_deduplicates_imported_findings(monkeypatch):
+    body = payload()
+    body["files"].append({
+        "path": "src/Helper.sol",
+        "content": "pragma solidity ^0.8.30; contract Helper {}",
+    })
+    detector = {
+        "check": "reentrancy-eth",
+        "impact": "High",
+        "confidence": "High",
+        "description": "External call before state update",
+        "elements": [{"source_mapping": {
+            "filename_relative": "src/Vault.sol", "lines": [12, 13]
+        }}],
+    }
+    output = json.dumps({
+        "success": True,
+        "error": None,
+        "results": {"detectors": [detector]},
+    })
+    targets = []
+
+    def fake_run(args, **kwargs):
+        targets.append(args[1])
+        return subprocess.CompletedProcess(args, 255, output, "")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_slither(RunRequest(**body))
+    assert targets == ["src/Vault.sol", "src/Helper.sol"]
+    assert result["status"] == "completed"
+    assert len(result["engines"][0]["findings"]) == 1

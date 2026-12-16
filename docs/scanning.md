@@ -57,3 +57,7 @@ CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查
 ## 完整链路验证
 
 CI 会启动完整 Docker Compose 环境，提交本地重入测试合约，等待 Worker 执行 Slither，并验证 reentrancy-eth 漏洞及证据已经写入 PostgreSQL，最后通过 findings API 读取。该测试只分析本地测试源码，不向公开链发送交易，也不对公开合约进行攻击性测试。
+
+## 多文件源码包
+
+Runner 会将源码包中的每个 .sol 文件分别作为 Slither 入口执行，以覆盖未被其他文件导入的独立合约。导入依赖可能使同一告警在多个入口中重复出现，Runner 会按规则、文件、行号、标题和描述去重。所有入口共用总执行时限和输出上限；任一入口编译或分析失败，整个引擎结果会标记为 failed，同时保留已经获得的部分告警。复杂 Hardhat/Foundry 构建配置、Remappings 和依赖下载仍未支持。

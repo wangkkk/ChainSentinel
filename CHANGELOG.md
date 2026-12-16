@@ -14,6 +14,7 @@
 - Runner 单元测试、CI 镜像构建和真实 Slither 容器冒烟测试；使用重入漏洞样例确认规则检出，并用正常样例检查误报边界。
 - 新增并通过完整扫描链路 CI 测试，覆盖 API 提交、BullMQ Worker、Scanner、Runner、漏洞与证据入库和 API 查询。
 - 修正 Compose Worker 启动命令：独立容器内激活固定版本 pnpm，不再等待错误的根目录 tsx 路径。
+- Runner 支持逐个分析源码包中的 Solidity 文件，并对重复告警去重；所有入口共用总执行时间和输出限制。
 
 ### 调整
 - 文档统一改为中文。

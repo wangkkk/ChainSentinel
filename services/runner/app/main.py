@@ -149,57 +149,75 @@ def run_slither(request: RunRequest):
             target.write_text(item.content, encoding="utf-8")
 
         started = time.monotonic()
-        try:
-            process = subprocess.run(
-                ["slither", next(item.path for item in request.files if item.path.endswith(".sol")), "--json", "-"],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT_SECONDS,
-                check=False,
-                preexec_fn=_limits,
-                env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-                     "HOME": "/home/runner", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
-            )
-        except subprocess.TimeoutExpired:
-            return {
-                "status": "failed",
-                "message": "Slither 超过执行时限，未获得完整结果。",
-                "engines": [{"engine": "slither", "version": None, "status": "failed",
-                             "duration_ms": TIMEOUT_SECONDS * 1000, "findings": [],
-                             "error": "execution_timeout"}]
-            }
+        findings_by_key = {}
+        errors = []
+        output_bytes = 0
+        source_paths = [item.path for item in request.files if item.path.endswith(".sol")]
+
+        for source_path in source_paths:
+            remaining = TIMEOUT_SECONDS - (time.monotonic() - started)
+            if remaining <= 0:
+                errors.append("execution_timeout")
+                break
+            try:
+                process = subprocess.run(
+                    ["slither", source_path, "--json", "-"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    timeout=remaining,
+                    check=False,
+                    preexec_fn=_limits,
+                    env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                         "HOME": "/home/runner", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
+                )
+            except subprocess.TimeoutExpired:
+                errors.append(f"execution_timeout:{source_path}")
+                break
+
+            raw_output = process.stdout
+            output_bytes += len(raw_output.encode("utf-8", errors="replace"))
+            if output_bytes > MAX_OUTPUT_BYTES:
+                errors.append("output_limit_exceeded")
+                break
+            try:
+                parsed = json.loads(raw_output)
+            except json.JSONDecodeError:
+                detail = (process.stderr or raw_output or "Slither did not return JSON")[-1000:]
+                errors.append(f"invalid_json:{source_path}:{detail}")
+                continue
+
+            if not isinstance(parsed, dict) or parsed.get("success") is not True:
+                detail = str(parsed.get("error") if isinstance(parsed, dict) else "Invalid Slither JSON object")
+                errors.append(f"analysis_failed:{source_path}:{detail[-1000:]}")
+                continue
+
+            for finding in _parse_findings(parsed, root):
+                # Imports can cause the same detector result to appear for multiple entrypoints.
+                key = (
+                    finding["ruleId"], finding.get("file"), finding.get("line"),
+                    finding["title"], finding["description"]
+                )
+                findings_by_key[key] = finding
 
         duration_ms = int((time.monotonic() - started) * 1000)
-        raw_output = process.stdout
-        if len(raw_output.encode("utf-8", errors="replace")) > MAX_OUTPUT_BYTES:
-            return {"status": "failed", "message": "Slither 输出超过限制。",
-                    "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
-                                 "findings": [], "error": "output_limit_exceeded"}]}
-        try:
-            parsed = json.loads(raw_output)
-        except json.JSONDecodeError:
-            detail = (process.stderr or raw_output or "Slither did not return JSON")[-3000:]
-            return {"status": "failed", "message": "Slither 未返回有效 JSON，扫描未完成。",
-                    "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
-                                 "findings": [], "error": detail}]}
+        findings = list(findings_by_key.values())
+        if errors:
+            detail = "; ".join(errors)[-3000:]
+            return {
+                "status": "failed",
+                "message": "部分 Solidity 源文件未能完成分析，当前结果不完整。",
+                "engines": [{"engine": "slither", "version": "0.11.6", "status": "failed",
+                             "duration_ms": duration_ms, "findings": findings, "error": detail}]
+            }
 
-        if parsed.get("success") is not True:
-            detail = str(parsed.get("error") or process.stderr or "Solidity compilation or analysis failed")[-3000:]
-            return {"status": "failed", "message": "Slither 编译或分析未成功，扫描未完成。",
-                    "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
-                                 "findings": [], "error": detail}]}
-
-        findings = _parse_findings(parsed, root)
         # Slither may return a non-zero exit code when findings are present.
         # Its JSON success flag is the authoritative signal that analysis output is complete.
-        error = None
-        engine_status = "completed"
         return {
-            "status": "completed" if engine_status == "completed" else "failed",
-            "message": "Slither 分析完成。" if engine_status == "completed" else "Slither 执行失败。",
+            "status": "completed",
+            "message": "Slither 分析完成。",
             "engines": [{
-                "engine": "slither", "version": "0.11.6", "status": engine_status,
-                "duration_ms": duration_ms, "findings": findings, "error": error
+                "engine": "slither", "version": "0.11.6", "status": "completed",
+                "duration_ms": duration_ms, "findings": findings, "error": None
             }]
         }
