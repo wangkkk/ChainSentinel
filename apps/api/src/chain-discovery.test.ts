@@ -78,3 +78,37 @@ test("RPC client validates URL and parses JSON-RPC errors", async () => {
   ));
   await assert.rejects(() => client.call("trace_block", ["0x1"]), /Method not found/);
 });
+
+
+test("RPC client fails over after provider throttling and keeps the healthy endpoint active", async () => {
+  let primaryCalls=0;
+  let fallbackCalls=0;
+  const client=new RpcClient(["https://primary.example","https://fallback.example"],async (url)=>{
+    if(url==="https://primary.example"){primaryCalls++;return new Response("busy",{status:503});}
+    fallbackCalls++;
+    return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result:"0x1"}),{status:200,headers:{"content-type":"application/json"}});
+  });
+  assert.equal(await client.call("eth_chainId",[]),"0x1");
+  assert.equal(await client.call("eth_blockNumber",[]),"0x1");
+  assert.equal(primaryCalls,1);
+  assert.equal(fallbackCalls,2);
+});
+
+test("RPC client rejects a wrong-chain provider and falls back to a matching endpoint", async () => {
+  const client=new RpcClient(["https://wrong-chain.example","https://ethereum.example"],async (url)=>{
+    const result=url.includes("wrong-chain") ? "0x38" : "0x1";
+    return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result}),{status:200,headers:{"content-type":"application/json"}});
+  },1n);
+  assert.equal(await client.call("eth_chainId",[]),"0x1");
+});
+
+test("RPC client can fall back when one endpoint does not support trace methods", async () => {
+  const client=new RpcClient(["https://no-trace.example","https://trace.example"],async (url)=>{
+    if(url.includes("no-trace")) return new Response(
+      JSON.stringify({jsonrpc:"2.0",id:1,error:{code:-32601,message:"Method not found"}}),
+      {status:200,headers:{"content-type":"application/json"}}
+    );
+    return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result:[]}),{status:200,headers:{"content-type":"application/json"}});
+  });
+  assert.deepEqual(await client.call("trace_block",["0x1"]),[]);
+});
