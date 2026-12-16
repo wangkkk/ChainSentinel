@@ -62,7 +62,10 @@ def normalize(item: dict, root: Path) -> dict:
     file_path = None
     if raw_path:
         try:
-            file_path = Path(raw_path).resolve().relative_to(root.resolve()).as_posix()
+            candidate = Path(raw_path)
+            if not candidate.is_absolute():
+                candidate = root / candidate
+            file_path = candidate.resolve().relative_to(root.resolve()).as_posix()
         except (ValueError, OSError):
             pass
     rule_id = str(item.get("detector_name") or "wake-unknown")
