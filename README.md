@@ -2,7 +2,7 @@
 
 **ChainSentinel** is an EVM smart-contract security monitoring platform. The project aims to discover newly deployed contracts, collect verified source code, run layered security analysis, normalize findings, and manage responsible disclosure.
 
-> **Status: early development.** This repository currently contains the initial service foundation. Chain ingestion, source collection, actual engine execution, and automated disclosure are not implemented yet.
+> **Status: early development.** The repository now has a persisted scan-task pipeline and source-bundle submission. The isolated analysis runner, actual Slither/Aderyn execution, chain ingestion, and automated disclosure are not implemented yet.
 
 ## Goals
 
@@ -17,27 +17,25 @@
 ## Architecture
 
 ```text
-EVM networks
-    │
-    ▼
-Chain listener ──► deployment records
-                       │
-                       ▼
-                 Fastify API ──► BullMQ / Redis
-                       │               │
-                       ▼               ▼
-                  PostgreSQL      Scanner workers
-                                       │
-                            Slither / Aderyn / rules
-                                       │
-                                       ▼
-                              normalized findings
-                                       │
-                                       ▼
-                           review & disclosure queue
-                                       │
-                                       ▼
-                             dashboard / notifications
+Manual source bundle
+       │
+       ▼
+ Fastify API ───────► PostgreSQL
+       │                 │
+       ▼                 │
+ BullMQ / Redis          │
+       │                 │
+       ▼                 │
+ Scan worker ◄───────────┘
+       │
+       ▼
+ Python scanner service
+       │
+       ▼
+ Isolated Slither / Aderyn runner (not implemented)
+       │
+       ▼
+ Normalized findings and review queue (not implemented)
 ```
 
 ## Technology
@@ -45,16 +43,16 @@ Chain listener ──► deployment records
 - TypeScript, Node.js 22, pnpm workspaces
 - Fastify API, BullMQ, Redis
 - PostgreSQL
-- Python scanner service
-- Slither and Aderyn integration planned as the first analysis engines
-- Docker Compose for local development and deployment
+- Python FastAPI scanner service
+- Slither and Aderyn as planned first analysis engines
+- Docker Compose for local development
 
 ## Quick start
 
 Requirements: Docker Engine with Compose plugin. Node.js 22+ and pnpm 9+ are needed for local development.
 
 1. Copy `.env.example` to `.env`.
-2. Change the local database password in `.env`.
+2. Change `POSTGRES_PASSWORD` in `.env`.
 3. Start the services:
 
    ```bash
@@ -66,7 +64,7 @@ Requirements: Docker Engine with Compose plugin. Node.js 22+ and pnpm 9+ are nee
    - Scanner health: `http://localhost:8000/health`
    - Scanner engine inventory: `http://localhost:8000/api/v1/engines`
 
-See [Development](docs/development.md) and [Configuration](docs/configuration.md) for details.
+Submit a source bundle with `POST /api/v1/scans` and poll `GET /api/v1/scans/{taskId}`. The task is currently expected to become `blocked` because the isolated engine runner has not been deployed. See [API reference](docs/api.md).
 
 ## Documentation
 
@@ -89,7 +87,7 @@ See [Development](docs/development.md) and [Configuration](docs/configuration.md
 
 ## Security principles
 
-ChainSentinel is intended for defensive monitoring and responsible disclosure. Do not use it to exploit contracts, move funds, disrupt services, or test systems without authorization. Findings must be evidence-backed, deduplicated, and reviewed before disclosure. Automatic outbound notifications are not enabled in the current milestone.
+ChainSentinel is intended for defensive monitoring and responsible disclosure. Do not use it to exploit contracts, move funds, disrupt services, or test systems without authorization. Treat submitted source as untrusted input. Do not execute it outside a dedicated, network-disabled sandbox with enforced resource limits. Findings must be evidence-backed, deduplicated, and reviewed before disclosure. Automatic outbound notifications are not enabled.
 
 ## License
 
