@@ -83,6 +83,32 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+  wake-runner:
+    build:
+      context: ../services/wake-runner
+      dockerfile: Dockerfile
+    environment:
+      SUPPORTED_SOLC_VERSION: "0.8.30"
+      WAKE_TIMEOUT_SECONDS: ${WAKE_TIMEOUT_SECONDS:-120}
+    networks:
+      - scanner-isolated
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
   rpc-mock:
     image: node:22-alpine
     profiles: ["test"]
@@ -104,11 +130,14 @@ services:
     command: sh -c "pip install --no-cache-dir -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     environment:
       RUNNER_URL: http://runner:8010
+      WAKE_RUNNER_URL: http://wake-runner:8011
     networks:
       - default
       - scanner-isolated
     depends_on:
       runner:
+        condition: service_healthy
+      wake-runner:
         condition: service_healthy
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
