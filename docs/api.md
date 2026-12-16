@@ -10,6 +10,12 @@
 - `POST /api/v1/auth/logout`：注销当前会话。
 - `GET /api/v1/auth/me`：查询当前身份和角色。
 - `POST /api/v1/auth/password`：修改当前用户密码，撤销其他会话。
+- `GET /api/v1/auth/mfa/status`：查询当前账号 MFA 状态。
+- `POST /api/v1/auth/mfa/setup`：生成 TOTP 密钥和 otpauth URI（需配置 `AUTH_ENCRYPTION_KEY`）。
+- `POST /api/v1/auth/mfa/enable`：验证 6 位动态口令并启用 MFA，一次性返回 10 个恢复码。
+- `POST /api/v1/auth/mfa/disable`：需当前密码和 TOTP/未使用恢复码才能停用 MFA。
+
+启用 MFA 后登录必须提供 `totpCode`；可使用当前 TOTP 或一次性恢复码。恢复码只能使用一次。`AUTH_ENCRYPTION_KEY` 必须是 Base64 编码的 32 字节密钥，需稳定备份，丢失后无法解密已绑定的 MFA 密钥。
 - `GET /api/v1/users`：管理员列出用户。
 - `POST /api/v1/users`：管理员创建用户，密码至少 12 位。
 - `PATCH /api/v1/users/{userId}`：管理员修改角色或停用/启用账号。停用账号会撤销其全部会话；系统始终保留至少一个启用的管理员。
