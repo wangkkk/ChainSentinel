@@ -87,3 +87,10 @@ Docker Compose 会启动独立的 Export Worker，并将 API 与 Worker 的 `EXP
 ## Foundry / Echidna Runner
 
 Fuzz Worker 将任务转发给 Scanner，再由独立 `fuzz-runner` 容器执行 Foundry 和 Echidna。Runner 使用固定 Solidity 0.8.30，覆盖用户提供的 `foundry.toml` / `echidna.yaml`，强制关闭 FFI、外部文件访问和网络访问；容器启用只读根文件系统、tmpfs、cap_drop、no-new-privileges、2 GiB 内存、1 CPU 和 128 个进程上限。用户必须提供 Foundry 测试文件和 `echidna_` 属性函数。当前只对提交的源码/测试 Harness 做本地模拟，不会自动 Fork 主网状态或发送交易。
+
+
+## Oracle Cloud 部署与灾备
+
+生产部署步骤、OCI 网络安全清单、Caddy TLS 反向代理、备份/恢复和健康检查脚本见 [deploy/oracle-cloud/README.md](../deploy/oracle-cloud/README.md)。Compose 的 API/Web 端口已绑定到主机回环地址（127.0.0.1），应由宿主机 Caddy 对外提供 HTTPS；PostgreSQL、Redis 和扫描 Runner 不对公网发布端口。
+
+备份脚本 `scripts/backup-stack.sh` 同时备份 PostgreSQL、Redis 持久化目录和异步导出文件；恢复脚本 `scripts/restore-stack.sh` 要求显式设置 `CONFIRM_RESTORE=YES`。备份文件应加密后异地存储，`.env` 和 `AUTH_ENCRYPTION_KEY` 必须另行安全备份。
