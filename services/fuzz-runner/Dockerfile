@@ -1,4 +1,4 @@
-FROM ghcr.io/crytic/echidna/echidna:v2.3.3
+FROM ghcr.io/crytic/echidna/echidna:v2.4.0
 
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
