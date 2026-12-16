@@ -1165,7 +1165,7 @@ app.get("/api/v1/fuzz-tasks",async (request,reply)=>{
   const admin=actor?.role==="admin";
   const owner=actor && actor.id!=="service-token" && actor.id!=="development" ? actor.id : null;
   const [count,rows]=await Promise.all([
-    db.query("SELECT COUNT(*)::int AS total FROM fuzz_tasks WHERE ($1::boolean=TRUE OR requested_by=$2)",[admin,owner]),
+    db.query("SELECT COUNT(*)::int AS total FROM fuzz_tasks WHERE expires_at>NOW() AND ($1::boolean=TRUE OR requested_by=$2)",[admin,owner]),
     db.query("SELECT id,chain,address,contract_name,status,error,created_at,started_at,finished_at FROM fuzz_tasks WHERE ($1::boolean=TRUE OR requested_by=$2) ORDER BY created_at DESC LIMIT $3 OFFSET $4",
       [admin,owner,query.data.pageSize,(query.data.page-1)*query.data.pageSize])
   ]);
@@ -1176,7 +1176,7 @@ app.get("/api/v1/fuzz-tasks/:taskId",async (request,reply)=>{
   const params=z.object({taskId:z.string().uuid()}).safeParse(request.params);
   if (!params.success) return reply.code(400).send({error:"invalid_fuzz_task_id"});
   const result=await db.query(
-    "SELECT id,requested_by,chain,address,contract_name,status,results,error,created_at,started_at,finished_at FROM fuzz_tasks WHERE id=$1",
+    "SELECT id,requested_by,chain,address,contract_name,status,results,error,created_at,started_at,finished_at FROM fuzz_tasks WHERE id=$1 AND expires_at>NOW()",
     [params.data.taskId]
   );
   if (!result.rowCount) return reply.code(404).send({error:"fuzz_task_not_found"});
