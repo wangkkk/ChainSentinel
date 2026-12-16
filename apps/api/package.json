@@ -12,7 +12,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test src/**/*.test.ts",
-    "dev:export-worker": "tsx watch src/export-worker.ts"
+    "dev:export-worker": "tsx watch src/export-worker.ts",
+    "dev:fuzz-worker": "tsx watch src/fuzz-worker.ts"
   },
   "dependencies": {
     "@chainsentinel/shared": "workspace:*",
