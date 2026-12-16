@@ -22,7 +22,7 @@ SOURCE="$(cd "$1" && pwd)"
 
 docker compose -f "$COMPOSE_FILE" stop \
   api web worker export-worker fuzz-worker discovery-worker live-monitor source-worker \
-  scanner runner wake-runner fuzz-runner mythril-runner 2>/dev/null || true
+  scanner runner wake-runner fuzz-runner 2>/dev/null || true
 
 cat "$SOURCE/postgres.dump" | docker compose -f "$COMPOSE_FILE" exec -T postgres sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
