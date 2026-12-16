@@ -97,6 +97,8 @@ export default function Home() {
         result = await api("/api/v1/users");
       } else if (tab === "audit") {
         result = await api("/api/v1/audit-logs?page=1&pageSize=100");
+      } else if (tab === "account") {
+        result = {};
       } else {
         result = await api("/api/v1/custom-rules");
       }
