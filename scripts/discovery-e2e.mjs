@@ -72,4 +72,26 @@ if (!exportResponse.headers.get("content-type")?.includes("spreadsheetml.sheet")
 const exportBytes = Buffer.from(await exportResponse.arrayBuffer());
 if (exportBytes.length < 100 || exportBytes.readUInt32LE(0) !== 0x04034b50) throw new Error("Excel export is not a valid ZIP/XLSX package");
 
+
+const managedJobResponse = await fetch(`${api}/api/v1/discovery/jobs`, {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ chain: "ethereum", startBlock: 100, endBlock: 100000, chunkSize: 1 })
+});
+if (managedJobResponse.status !== 202) throw new Error(`Managed discovery job creation failed: HTTP ${managedJobResponse.status}`);
+const managedJob = (await managedJobResponse.json()).data;
+const pauseResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/pause`, { method: "POST" });
+if (!pauseResponse.ok) throw new Error(`Discovery pause failed: HTTP ${pauseResponse.status} ${await pauseResponse.text()}`);
+const paused = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
+if ((await paused.json()).data.status !== "paused") throw new Error("Discovery job did not enter paused state");
+const resumeResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/resume`, { method: "POST" });
+if (!resumeResponse.ok) throw new Error(`Discovery resume failed: HTTP ${resumeResponse.status} ${await resumeResponse.text()}`);
+const cancelResponse = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}/cancel`, { method: "POST" });
+if (!cancelResponse.ok) throw new Error(`Discovery cancel failed: HTTP ${cancelResponse.status} ${await cancelResponse.text()}`);
+const cancelled = await fetch(`${api}/api/v1/discovery/jobs/${managedJob.jobId}`);
+const cancelledPayload = await cancelled.json();
+if (cancelledPayload.data.status !== "cancelled") throw new Error("Discovery job did not enter cancelled state");
+const jobsList = await fetch(`${api}/api/v1/discovery/jobs?page=1&pageSize=20&status=cancelled`);
+if (!jobsList.ok || !(await jobsList.json()).data.some((item) => item.id === managedJob.jobId)) {
+  throw new Error("Discovery job list did not return the cancelled job");
+}
 console.log("Historical discovery, archive, statistics and Excel export end-to-end test passed.");

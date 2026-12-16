@@ -13,6 +13,7 @@
 - 增加服务级 Bearer Token 认证；生产环境强制配置，Web 通过服务端 API 代理使用密钥。
 - 增加历史发现任务分页、暂停、恢复和取消 API。
 - 增加全局扫描任务列表和漏洞列表 API，支持分页和筛选。
+- 增加历史发现任务暂停、恢复、取消和列表查询的模拟 RPC E2E 覆盖。
 - 漏洞标准分类、引擎无关指纹、事务性漏洞与证据持久化。
 - 独立 Slither Runner、Wake Runner 和可选 Mythril Runner；新增 `standard` / `deep` 分析配置。
 - 声明式 AST 自定义漏洞规则，支持规则 CRUD、启停、试跑历史和扫描 Worker 自动加载。
