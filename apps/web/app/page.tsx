@@ -75,6 +75,7 @@ export default function Home() {
   const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
   const [mfaDisablePassword, setMfaDisablePassword] = useState("");
   const [mfaDisableCode, setMfaDisableCode] = useState("");
+  const [exportBusy, setExportBusy] = useState(false);
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState("analyst");
@@ -154,6 +155,27 @@ export default function Home() {
       setCurrentPassword(""); setNextPassword("");
       setError("密码已更新，其他登录会话已撤销。");
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function createAsyncExport() {
+    setExportBusy(true);
+    try {
+      const created = await api("/api/v1/exports/jobs", { method: "POST", body: "{}" });
+      const exportId = created.data.exportId as string;
+      setError("大型导出任务已创建，正在后台生成…");
+      for (let attempt = 0; attempt < 90; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const status = await api(`/api/v1/exports/jobs/${exportId}`);
+        if (status.data.status === "failed") throw new Error(status.data.error ?? "Excel 导出失败");
+        if (status.data.status === "completed" && status.data.downloadUrl) {
+          window.location.assign(status.data.downloadUrl);
+          setError("大型 Excel 已生成，正在下载。");
+          return;
+        }
+      }
+      setError("导出仍在后台处理，可稍后通过任务 ID 查询：" + exportId);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setExportBusy(false); }
   }
 
   async function startMfaSetup() {
@@ -312,7 +334,7 @@ export default function Home() {
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">EVM SECURITY OPERATIONS</div><h1>{tabs.find(t => t.id === active)?.label}</h1></div>
-        <div className="top-actions"><span className="live-dot"></span><span>{auth.email} · {auth.role}</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a>{auth.id !== "development" && <button className="button secondary" onClick={() => void logout()}>退出</button>}</div>
+        <div className="top-actions"><span className="live-dot"></span><span>{auth.email} · {auth.role}</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">快速导出 ↓</a><button className="button secondary" disabled={exportBusy} onClick={()=>void createAsyncExport()}>{exportBusy ? "后台生成中…" : "大型导出"}</button>{auth.id !== "development" && <button className="button secondary" onClick={() => void logout()}>退出</button>}</div>
       </header>
       {error && <div className="notice" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
       {loading && <div className="loading-line"></div>}
