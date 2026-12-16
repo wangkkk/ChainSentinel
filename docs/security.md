@@ -18,3 +18,7 @@ ChainSentinel is a defensive monitoring and disclosure-management project.
 Finding detected → evidence checked → duplicate check → severity/confidence reviewed → project contact verified → disclosure draft approved → notification sent → case tracked.
 
 No automatic vulnerability email or Telegram message is implemented in this milestone.
+
+## Current API exposure
+
+The API currently has no authentication or authorization layer. Keep it on a trusted development network or behind an access-controlled reverse proxy. Do not expose the scan submission endpoint directly to the public internet. Source-bundle size limits are not a substitute for request authentication, rate limiting, or abuse protection.
