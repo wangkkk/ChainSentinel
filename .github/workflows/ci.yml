@@ -20,6 +20,8 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @chainsentinel/api typecheck
       - run: pnpm --filter @chainsentinel/api build
+      - name: Run API unit tests
+        run: pnpm --filter @chainsentinel/api test
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
