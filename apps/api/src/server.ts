@@ -6,10 +6,163 @@ import { buildXlsx } from "./xlsx-export.js";
 import { fetchVerifiedSource } from "./source-providers.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { redis, scanQueue, discoveryQueue } from "./queue.js";
-import { registerApiAuthentication } from "./auth.js";
+import { clearSessionCookie, createSessionToken, hashPassword, hashSessionToken, registerApiAuthentication, sessionCookie, verifyPassword } from "./auth.js";
 
 const app = Fastify({ logger: true, bodyLimit: 3 * 1024 * 1024 });
-registerApiAuthentication(app, config.API_ACCESS_TOKEN);
+registerApiAuthentication(app, config.API_ACCESS_TOKEN, async (tokenHash) => {
+  const result = await db.query(
+    `SELECT u.id,u.email,u.role,s.id AS session_id
+     FROM user_sessions s JOIN users u ON u.id=s.user_id
+     WHERE s.token_hash=$1 AND s.expires_at>NOW() AND u.is_active=TRUE`,
+    [tokenHash]
+  );
+  if (!result.rowCount) return null;
+  return { id: result.rows[0].id, email: result.rows[0].email, role: result.rows[0].role, sessionId: result.rows[0].session_id };
+});
+
+
+const loginRequest = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(1).max(1024)
+}).strict();
+
+app.post("/api/v1/auth/login", async (request, reply) => {
+  const parsed = loginRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_login_request" });
+  const email = parsed.data.email.trim().toLowerCase();
+  const result = await db.query(
+    "SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1",
+    [email]
+  );
+  const account = result.rows[0];
+  if (!account || !account.is_active || !(await verifyPassword(parsed.data.password, account.password_hash))) {
+    return reply.code(401).send({ error: "invalid_credentials", message: "Email or password is incorrect." });
+  }
+
+  const token = createSessionToken();
+  const sessionId = randomUUID();
+  const maxAge = config.AUTH_SESSION_TTL_HOURS * 3600;
+  await db.query(
+    "INSERT INTO user_sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,NOW()+($4 * INTERVAL '1 hour'))",
+    [sessionId,account.id,hashSessionToken(token),config.AUTH_SESSION_TTL_HOURS]
+  );
+  await db.query("UPDATE users SET last_login_at=NOW(),updated_at=NOW() WHERE id=$1",[account.id]);
+  await db.query(
+    "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.login','user',$1)",
+    [account.id,email]
+  );
+  return reply.header("set-cookie",sessionCookie(token,maxAge,config.NODE_ENV==="production"))
+    .header("cache-control","no-store")
+    .send({ data: { id: account.id,email: account.email,role: account.role } });
+});
+
+app.post("/api/v1/auth/logout", async (request, reply) => {
+  const user = request.authUser;
+  if (user?.sessionId) {
+    await db.query("DELETE FROM user_sessions WHERE id=$1",[user.sessionId]);
+    await db.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id) VALUES($1,$2,'auth.logout','user',$1)",
+      [user.id,user.email]
+    );
+  }
+  return reply.header("set-cookie",clearSessionCookie(config.NODE_ENV==="production"))
+    .header("cache-control","no-store").send({ data: { loggedOut: true } });
+});
+
+app.get("/api/v1/auth/me", async (request) => ({
+  data: request.authUser
+    ? { authenticated: true,id: request.authUser.id,email: request.authUser.email,role: request.authUser.role }
+    : { authenticated: false }
+}));
+
+app.get("/api/v1/users", async () => {
+  const result = await db.query(
+    "SELECT id,email,role,is_active,last_login_at,created_at,updated_at FROM users ORDER BY created_at,id"
+  );
+  return { data: result.rows };
+});
+
+const createUserRequest = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(12).max(256),
+  role: z.enum(["admin","analyst","viewer"]).default("analyst")
+}).strict();
+
+app.post("/api/v1/users", async (request, reply) => {
+  const parsed = createUserRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_user",details: parsed.error.flatten() });
+  const email = parsed.data.email.trim().toLowerCase();
+  const passwordHash = await hashPassword(parsed.data.password);
+  try {
+    const result = await db.query(
+      `INSERT INTO users(email,password_hash,role) VALUES($1,$2,$3)
+       RETURNING id,email,role,is_active,last_login_at,created_at,updated_at`,
+      [email,passwordHash,parsed.data.role]
+    );
+    const actor = request.authUser;
+    await db.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.create','user',$3,$4::jsonb)",
+      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",result.rows[0].id,JSON.stringify({email,role:parsed.data.role})]
+    );
+    return reply.code(201).send({ data: result.rows[0] });
+  } catch (error) {
+    if ((error as {code?:string}).code === "23505") return reply.code(409).send({ error: "user_email_exists" });
+    throw error;
+  }
+});
+
+const updateUserRequest = z.object({
+  role: z.enum(["admin","analyst","viewer"]).optional(),
+  isActive: z.boolean().optional()
+}).strict().refine(value => value.role !== undefined || value.isActive !== undefined);
+
+app.patch("/api/v1/users/:userId", async (request, reply) => {
+  const params = z.object({ userId: z.string().uuid() }).safeParse(request.params);
+  const parsed = updateUserRequest.safeParse(request.body);
+  if (!params.success || !parsed.success) return reply.code(400).send({ error: "invalid_user_update" });
+
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(73190521)");
+    const current = await client.query(
+      "SELECT id,email,role,is_active FROM users WHERE id=$1 FOR UPDATE",
+      [params.data.userId]
+    );
+    if (!current.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(404).send({ error: "user_not_found" });
+    }
+    const nextRole = parsed.data.role ?? current.rows[0].role;
+    const nextActive = parsed.data.isActive ?? current.rows[0].is_active;
+    if (current.rows[0].role === "admin" && current.rows[0].is_active &&
+        (nextRole !== "admin" || !nextActive)) {
+      const admins = await client.query("SELECT COUNT(*)::int AS count FROM users WHERE role='admin' AND is_active=TRUE");
+      if (admins.rows[0].count <= 1) {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "last_active_admin",message: "At least one active administrator must remain." });
+      }
+    }
+    const updated = await client.query(
+      `UPDATE users SET role=$2,is_active=$3,updated_at=NOW()
+       WHERE id=$1 RETURNING id,email,role,is_active,last_login_at,created_at,updated_at`,
+      [params.data.userId,nextRole,nextActive]
+    );
+    if (!nextActive) await client.query("DELETE FROM user_sessions WHERE user_id=$1",[params.data.userId]);
+    const actor = request.authUser;
+    await client.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'user.update','user',$3,$4::jsonb)",
+      [actor?.id === "service-token" ? null : actor?.id ?? null,actor?.email ?? "development",params.data.userId,JSON.stringify({role:nextRole,isActive:nextActive})]
+    );
+    await client.query("COMMIT");
+    return { data: updated.rows[0] };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
 
 app.get("/health", async (_request, reply) => {
   const redisStatus = redis.status;
@@ -719,6 +872,17 @@ app.addHook("onClose", async () => {
 });
 
 await migrate();
+if (config.BOOTSTRAP_ADMIN_EMAIL && config.BOOTSTRAP_ADMIN_PASSWORD) {
+  const existing = await db.query("SELECT COUNT(*)::int AS count FROM users");
+  if (existing.rows[0].count === 0) {
+    const passwordHash = await hashPassword(config.BOOTSTRAP_ADMIN_PASSWORD);
+    await db.query(
+      "INSERT INTO users(email,password_hash,role) VALUES($1,$2,'admin') ON CONFLICT(email) DO NOTHING",
+      [config.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase(),passwordHash]
+    );
+    app.log.info("Bootstrap administrator created");
+  }
+}
 try {
   await app.listen({ host: config.API_HOST, port: config.API_PORT });
 } catch (error) {
