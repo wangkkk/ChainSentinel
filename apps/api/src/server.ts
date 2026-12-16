@@ -80,7 +80,7 @@ app.post("/api/v1/auth/login", async (request, reply) => {
       }
     }
   }
-  if (passwordValid && config.EMAIL_VERIFICATION_REQUIRED && !account.email_verified_at) {
+  if (passwordValid && mfaValid && config.EMAIL_VERIFICATION_REQUIRED && !account.email_verified_at) {
     return reply.code(403).send({ error:"email_verification_required",message:"Verify your email address before signing in." });
   }
   if (!passwordValid || !mfaValid) {
@@ -356,7 +356,10 @@ async function issueEmailVerification(userId: string,email: string): Promise<boo
       text:"Verify your email address using this link (valid for " + config.EMAIL_VERIFICATION_TTL_HOURS + " hours):\n\n" + link + "\n\nIf you did not expect this account, ignore this message."
     });
     return true;
-  } catch { return false; }
+  } catch {
+    await db.query("DELETE FROM email_verification_tokens WHERE token_hash=$1",[tokenHash]);
+    return false;
+  }
 }
 
 app.post("/api/v1/auth/email/verify", async (request,reply) => {
