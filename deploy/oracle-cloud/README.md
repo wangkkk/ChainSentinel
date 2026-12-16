@@ -89,7 +89,7 @@ Caddy 反向代理到 127.0.0.1:3001 并自动申请/续期 TLS 证书。OCI NSG
 
 ## 6. 备份与恢复
 
-备份 PostgreSQL、Redis 队列持久化数据和 XLSX 导出文件：
+备份 PostgreSQL、Redis 队列持久化数据和 XLSX 导出文件。备份过程会短暂停止 API、Web、Worker、Scanner 和 Runner，完成一致性快照后自动启动服务；请安排低峰维护窗口：
 
 ~~~bash
 BACKUP_DIR=/var/backups/chainsentinel BACKUP_RETENTION_DAYS=14 bash scripts/backup-stack.sh
