@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，仍需 CI 容器验证；自定义 AST 规则已接入，仍需 CI 真实容器验证；Next.js 管理后台和服务级 Bearer Token 已加入；多用户权限和通知流程尚未完成。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，自定义 AST 规则已接入；多用户登录、角色权限、账号管理和操作审计已实现，正在进行完整 CI 与 Docker Compose 端到端复验；邮件/Telegram 通知和披露审批流程仍待开发。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -60,7 +60,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy 识别，记录实现合约关系并加入扫描流程。
 - 合约档案、部署记录、扫描历史、全局漏洞列表、漏洞统计 API。
 - Next.js 管理后台：总览、合约档案、漏洞列表、扫描任务、历史发现任务和自定义规则页面。
-- 多工作表 XLSX 导出：概览、合约档案、部署记录、漏洞记录和扫描历史。
+- 多工作表 XLSX 导出：概览、合约档案、部署记录、漏洞记录和扫描历史。\n- 多用户登录与角色权限：管理员、分析员、只读用户；支持会话管理、密码修改、用户停用和操作审计。
 
 历史回溯和实时监听是两个独立流程：实时监听从当前安全区块初始化并持续追踪，历史回溯由用户指定范围。真实 RPC 节点的 trace 能力取决于供应商配置；CI 使用模拟 JSON-RPC 验证历史发现、持续追块、源码 outbox 和代理关系，主网只读 smoke test 目前验证链 ID 和区块高度，不代表已验证所有主网内部创建场景。自动批量源码采集需要 Etherscan API Key。
 
@@ -78,7 +78,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 需要 Docker Engine 和 Docker Compose 插件。本地开发还需要 Node.js 22+、pnpm 9+。
 
 1. 复制 `.env.example` 为 `.env`。
-2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。
+2. 修改 `.env` 中的 `POSTGRES_PASSWORD`。首次部署建议同时设置 `BOOTSTRAP_ADMIN_EMAIL` 和 `BOOTSTRAP_ADMIN_PASSWORD` 创建初始管理员；生产环境还必须设置至少 32 个字符的 `API_ACCESS_TOKEN`。
 3. 配置需要使用的链 RPC，例如 `ETHEREUM_RPC_URL`、`BSC_RPC_URL`、`BASE_RPC_URL`。未配置 RPC 时，历史发现 API 会返回 503。
 4. 启动服务：
 
@@ -103,7 +103,7 @@ Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER
 - `GET /api/v1/stats`：查询统计数据。
 - `GET /api/v1/exports/contracts.xlsx`：导出 Excel 工作簿。
 
-详细请求格式和限制见[API 文档](docs/api.md)。生产环境必须配置至少 32 个字符的 `API_ACCESS_TOKEN`。管理后台通过 Next.js 服务端代理转发请求，Token 不会下发到浏览器；当前仍是单一服务级密钥，不是多用户权限系统。
+详细请求格式和限制见[API 文档](docs/api.md)。生产环境必须配置至少 32 个字符的 `API_ACCESS_TOKEN`，作为管理员级运维凭据。普通用户通过管理后台登录，使用数据库会话和角色权限；服务级 Token 不会注入 Web 容器，也不会下发到浏览器。
 
 ## 文档
 
