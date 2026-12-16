@@ -11,7 +11,7 @@
 | Wake 第二静态分析引擎 | 已实现 | 独立隔离容器、真实 detector smoke test |
 | Mythril 深度分析 | 已实现，待最新 CI 复验 | 独立可选容器、tx.origin / SWC-115 符号执行样例 |
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
-| 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、生命周期 E2E |
+| 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、function_visibility、modifier_usage 四种 AST 匹配器；真实 Slither Runner E2E |
 | Slither 检测基准库 | 已实现 | 多类别 Solidity fixture 和 safe baseline |
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
 | 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height；多 RPC 故障切换和节点级限速已加入 |
