@@ -96,6 +96,8 @@ jobs:
           docker compose --profile test -f deploy/docker-compose.yml config --quiet
       - name: Start the complete scanning stack
         run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
+      - name: Verify multi-user authentication and role permissions
+        run: node scripts/auth-e2e.mjs
       - name: Verify API-to-PostgreSQL scan pipeline end to end
         run: python scripts/scan-e2e.py
       - name: Verify custom rule lifecycle and worker execution end to end
