@@ -1,7 +1,37 @@
+import { createHmac } from "node:crypto";
 const apiBase = process.env.CHAIN_SENTINEL_API_URL ?? "http://localhost:3000";
 const webBase = process.env.CHAIN_SENTINEL_WEB_URL ?? "http://localhost:3001";
 const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL ?? "admin@chainsentinel.test";
 const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "ci-bootstrap-password-long-1234";
+
+function decodeBase32(value) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, buffer = 0;
+  const output = [];
+  for (const character of value) {
+    buffer = (buffer << 5) | alphabet.indexOf(character);
+    bits += 5;
+    if (bits >= 8) { output.push((buffer >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(output);
+}
+function totp(secret, timestamp = Date.now()) {
+  const counter = BigInt(Math.floor(timestamp / 30000));
+  const message = Buffer.alloc(8);
+  message.writeBigUInt64BE(counter);
+  const digest = createHmac("sha1", decodeBase32(secret)).update(message).digest();
+  const offset = digest[digest.length - 1] & 15;
+  const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) |
+    ((digest[offset + 2] & 255) << 8) | (digest[offset + 3] & 255);
+  return String(binary % 1000000).padStart(6, "0");
+}
+async function loginWithMfa(base, email, password, secret) {
+  const response = await request(base, "/api/v1/auth/login", {
+    method: "POST", body: { email, password, totpCode: totp(secret) }
+  });
+  assert(response.status === 200, "MFA login failed for " + email + ": HTTP " + response.status);
+  return cookieFrom(response);
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -52,6 +82,24 @@ await expectStatus(await request(apiBase, "/api/v1/contracts", { cookie: viewerC
 await expectStatus(await request(apiBase, "/api/v1/scans", { method: "POST", cookie: viewerCookie, body: {} }), 403, "Viewer write");
 await expectStatus(await request(apiBase, "/api/v1/users", { cookie: viewerCookie }), 403, "Viewer user listing");
 await expectStatus(await request(apiBase, "/api/v1/audit-logs", { cookie: viewerCookie }), 403, "Viewer audit listing");
+
+const mfaSetupResponse = await request(apiBase, "/api/v1/auth/mfa/setup", { method: "POST", cookie: analystCookie, body: {} });
+await expectStatus(mfaSetupResponse, 200, "Start TOTP enrollment");
+const mfaSetup = (await mfaSetupResponse.json()).data;
+assert(mfaSetup.secret && mfaSetup.otpauthUri.startsWith("otpauth://totp/"), "MFA setup must return an authenticator provisioning URI");
+const mfaEnabledResponse = await request(apiBase, "/api/v1/auth/mfa/enable", { method: "POST", cookie: analystCookie, body: { code: totp(mfaSetup.secret) } });
+await expectStatus(mfaEnabledResponse, 200, "Enable TOTP MFA");
+const recoveryCodes = (await mfaEnabledResponse.json()).data.recoveryCodes;
+assert(Array.isArray(recoveryCodes) && recoveryCodes.length === 10, "MFA must issue ten one-time recovery codes");
+await expectStatus(await request(apiBase, "/api/v1/auth/login", { method: "POST", body: { email: analystEmail, password: analystPassword } }), 401, "Require MFA during login");
+const analystMfaCookie = await loginWithMfa(apiBase, analystEmail, analystPassword, mfaSetup.secret);
+await expectStatus(await request(apiBase, "/api/v1/auth/me", { cookie: analystMfaCookie }), 200, "Accept TOTP login");
+const recoveryLogin = await request(apiBase, "/api/v1/auth/login", { method: "POST", body: { email: analystEmail, password: analystPassword, totpCode: recoveryCodes[0] } });
+await expectStatus(recoveryLogin, 200, "Accept a recovery code");
+const reusedRecovery = await request(apiBase, "/api/v1/auth/login", { method: "POST", body: { email: analystEmail, password: analystPassword, totpCode: recoveryCodes[0] } });
+await expectStatus(reusedRecovery, 401, "Reject a reused recovery code");
+await expectStatus(await request(apiBase, "/api/v1/auth/mfa/disable", { method: "POST", cookie: analystMfaCookie, body: { currentPassword: analystPassword, code: totp(mfaSetup.secret) } }), 200, "Disable TOTP MFA with password and current code");
+
 
 const analystEmail = "analyst@chainsentinel.test";
 const analystPassword = "analyst-password-123";
