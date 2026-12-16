@@ -231,3 +231,11 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 `GET /api/v1/exports/contracts.xlsx?chainId=1`
 
 每类明细最多导出 10,000 行，避免同步导出占用过多内存。所有文本字段均写入 Excel inline string 单元格，不会作为公式执行；超过上限的数据需后续使用异步导出任务。
+
+### 内部运维告警配置
+
+- `ALERTS_ENABLED=true`：显式开启新漏洞内部告警，默认 `false`。
+- `ALERT_MIN_SEVERITY=high`：最低告警级别，可选 critical/high/medium/low。
+- `ALERT_EMAIL_TO`：最多 10 个内部运维邮箱，使用逗号或分号分隔；需要 `RESEND_API_KEY` 与 `EMAIL_FROM`。
+- `ALERT_TELEGRAM_CHAT_ID`：内部运维 Telegram Chat ID；需要 `TELEGRAM_BOT_TOKEN`。
+- 至少配置一个可用渠道。告警发送为尽力而为，不持久化投递状态；失败只记录不含消息正文和凭据的服务端日志。
