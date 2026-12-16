@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { config, getChainRpcUrl } from "./config.js";
+import { config, getChainRpcUrls } from "./config.js";
 import { RpcClient } from "./chain-discovery.js";
 import { detectProxy } from "./proxy-detection.js";
 import { closeDatabase, db, migrate } from "./database.js";
@@ -62,12 +62,19 @@ async function finishJob(jobId: number, contractId: number, status: "completed" 
 }
 
 const chainById: Record<number, "ethereum" | "bsc" | "base"> = { 1: "ethereum", 56: "bsc", 8453: "base" };
+const rpcClients = new Map<"ethereum" | "bsc" | "base", RpcClient>();
 
 async function detectAndStoreProxy(job: { contract_id: number; chain_id: number; address: string }) {
   const chain = chainById[Number(job.chain_id)];
-  const rpcUrl = chain ? getChainRpcUrl(chain) : undefined;
-  if (!rpcUrl) return;
-  const info = await detectProxy(new RpcClient(rpcUrl), String(job.address).trim());
+  const rpcUrls = chain ? getChainRpcUrls(chain) : [];
+  if (!chain || !rpcUrls.length) return;
+  let rpc = rpcClients.get(chain);
+  if (!rpc) {
+    rpc = new RpcClient(rpcUrls, fetch, BigInt(job.chain_id));
+    rpcClients.set(chain, rpc);
+  }
+  await rpc.call("eth_chainId", []);
+  const info = await detectProxy(rpc, String(job.address).trim());
   if (!info) return;
 
   const client = await db.connect();
