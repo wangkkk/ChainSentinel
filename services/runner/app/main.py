@@ -180,7 +180,7 @@ def run_slither(request: RunRequest):
             parsed = json.loads(raw_output)
         except json.JSONDecodeError:
             detail = (process.stderr or raw_output or "Slither did not return JSON")[-3000:]
-            return {"status": "completed", "message": "Slither 无法编译或分析该源码包。",
+            return {"status": "failed", "message": "Slither 未返回有效 JSON，扫描未完成。",
                     "engines": [{"engine": "slither", "status": "failed", "duration_ms": duration_ms,
                                  "findings": [], "error": detail}]}
 

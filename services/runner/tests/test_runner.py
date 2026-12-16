@@ -1,5 +1,9 @@
+from pathlib import Path
+import subprocess
+
 from fastapi.testclient import TestClient
 
+import app.main as runner
 from app.main import app, RunRequest, _parse_findings
 
 client = TestClient(app)
@@ -43,7 +47,6 @@ def test_blocks_unknown_compiler_without_executing():
 
 
 def test_parse_slither_detector_output():
-    from pathlib import Path
     root = Path("/tmp/chainsentinel-test").resolve()
     data = {"results": {"detectors": [{
         "check": "reentrancy-eth",
@@ -60,3 +63,15 @@ def test_parse_slither_detector_output():
     assert findings[0]["severity"] == "high"
     assert findings[0]["file"] == "src/Vault.sol"
     assert findings[0]["line"] == 12
+
+
+def test_invalid_slither_json_is_reported_as_failed(monkeypatch):
+    monkeypatch.setattr(
+        runner.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, "not-json", ""),
+    )
+    result = runner.run_slither(RunRequest(**payload()))
+    assert result["status"] == "failed"
+    assert result["engines"][0]["status"] == "failed"
+    assert result["engines"][0]["error"]

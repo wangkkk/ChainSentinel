@@ -22,7 +22,7 @@
    - 扫描服务：`GET http://localhost:8000/health`
    - 引擎信息：`GET http://localhost:8000/api/v1/engines`
 
-Compose 会启动 PostgreSQL、Redis、API、Worker、Python 扫描服务和隔离 Runner。Runner 不对宿主机发布端口，只连接内部隔离网络；它不挂载 Docker Socket，容器启用只读根文件系统、临时文件系统、丢弃 Linux capabilities、禁止提权以及 CPU/内存/进程限制。
+Compose 会启动 PostgreSQL、Redis、API、Worker、Python 扫描服务和隔离 Runner。CI 还会在无网络的受限容器中执行真实 Slither 冒烟测试：重入样例必须检出 `reentrancy-eth`，正常样例不得出现该规则。Runner 不对宿主机发布端口，只连接内部隔离网络；它不挂载 Docker Socket，容器启用只读根文件系统、临时文件系统、丢弃 Linux capabilities、禁止提权以及 CPU/内存/进程限制。
 
 ## 提交源码包
 
