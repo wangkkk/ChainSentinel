@@ -14,13 +14,13 @@ class SourceFile(BaseModel):
     @field_validator("path")
     @classmethod
     def validate_path(cls, value: str) -> str:
-        normalized = value.replace("\\\\", "/")
+        normalized = value.replace("\\", "/")
         parts = normalized.split("/")
         if (
             normalized.startswith("/")
             or (parts and ":" in parts[0])
             or any(part in ("", ".", "..") for part in parts)
-            or "\\x00" in normalized
+            or "\x00" in normalized
         ):
             raise ValueError("source paths must be clean relative paths without traversal")
         return normalized
