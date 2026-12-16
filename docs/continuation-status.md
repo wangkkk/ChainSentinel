@@ -1,71 +1,62 @@
-# Continuation status
+# 继续开发状态（2026-12-16）
 
-Last updated: 2026-12-16 (UTC)
+## 当前分支与约束
 
-## Owner's scope
+- 仓库：`wangkkk/ChainSentinel`
+- 当前分支：`develop`
+- 当前 HEAD：`221ec16b730ab68fef8e0c0384f98ec83ee5ef02`
+- 本轮没有合并或修改 `main`。
+- 项目所有者明确排除以下功能，后续不得擅自实现：
+  1. 联系人管理
+  2. 人工漏洞披露审批工作流
+  3. 通知投递状态跟踪
 
-Continue all unfinished ChainSentinel work except:
-- Contact management.
-- Human disclosure approval workflows.
-- Notification delivery status tracking.
+持续开发规则和完整验收标准见 [chainsentinel-continuation Skill](../.agents/skills/chainsentinel-continuation/SKILL.md)。
 
-Do not merge to or modify `main`. All work remains on `develop`.
+## 本轮已实现、仍需当前 HEAD CI 验证的功能
 
-## Repository position
+- PostgreSQL 持久化登录防爆破、TOTP MFA、一次性恢复码、邮箱验证。
+- Resend 邮件与 Telegram 手动外发接口。
+- 可选的新漏洞内部运维告警：默认关闭，只发往部署者配置的内部邮箱/Telegram；不得配置受影响项目联系人，不得自动披露。
+- BullMQ 异步 XLSX 导出、授权下载、24 小时过期和每小时清理。
+- Foundry/Echidna 独立 Fuzz Runner、异步任务、输入校验和资源限制。
+- PostgreSQL、Redis、导出卷一致性备份/恢复脚本、健康检查和 CI 恢复演练。
+- 多 RPC 节点轮询、故障退避、链 ID 校验、单节点限速、按方法记忆 RPC 能力。
+- Slither/自定义 AST Runner 预装 12 个 Solidity 编译器版本：0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；进程级锁保护全局编译器切换，并在真实 Runner 集成测试中逐个检查版本。
+- 自定义 AST 规则支持 member_access、function_call、function_visibility、modifier_usage 四种匹配器。
 
-- Repository: `wangkkk/ChainSentinel`
-- Branch: `develop`
-- HEAD: `eff461959596980500c6226fab955a073dde6d3c`
-- Latest CI run for this HEAD: [run 411](https://github.com/wangkkk/ChainSentinel/actions/runs/49772836154)
-- Run 411 was queued at the time of this update; its result has not yet been verified.
-- Previous CI run 388 (run ID `49771878925`) passed API typecheck/build, Web typecheck/build, API/PostgreSQL tests, scanner tests, isolated Slither/Wake runner tests, Python syntax checks and shell syntax checks, then was still building the optional Mythril runner when last inspected. It does not include every later change.
-- CI run 314 (run ID `49769408631`) passed the prior authentication, RBAC, login throttling, MFA, email verification, notifications, asynchronous XLSX export and related Docker E2E suite. It predates the Foundry/Echidna and backup/restore additions.
+## 已定位并修复的 CI 问题
 
-## Implemented in the latest development phase
+- Fuzz Runner 单测最初无法导入 `app`：测试加入正确的模块搜索路径，CI 改用 `python3 -m pytest`。
+- Fuzz E2E 在成功响应后又读取一次 Response Body，导致 `Body is unusable`：已改为只解析一次响应体，提交 `bfabb67e02c556b460f40c332599a1cc25f2b2c6`。
+- RPC failover 测试把 `RequestInfo | URL` 当成字符串：改用 `String(url)`，提交 `1f930b2499d59a43ef892ae90a7f2727671374d9`。
+- 内部告警使用归一化 Finding 时的 nullable 类型不兼容：当前仓库已改用 `NormalizedFinding` 和结构化告警类型。
+- 邮件主题 CR/LF 注入校验及测试已修正。
+- Slither 多版本 Runner 的只读容器需要可写 HOME tmpfs，并且 CI 必须执行初始化 entrypoint；当前配置已加入。
+- 早期认证 E2E 中 PostgreSQL UUID/TEXT 参数类型冲突已修复，后续认证 E2E 曾通过。
 
-- Persistent login failure limits keyed by normalized email and source IP.
-- TOTP MFA with AES-256-GCM encrypted secrets, 15-minute pending enrollment, one-time recovery codes, login verification, and reauthentication for password change / MFA disable.
-- Optional email verification using single-use random tokens stored as SHA-256 hashes, expiry, Resend delivery, admin resend, and a verification landing page.
-- Explicit administrator-triggered Resend email and Telegram notification endpoints. No automatic external vulnerability disclosure.
-- Queue-backed large XLSX exports with user-scoped downloads and 24-hour file expiry.
-- Foundry/Echidna asynchronous task API, worker, scanner adapter, web console, and isolated fuzz runner image. Fuzz execution is local harness simulation, not a mainnet fork.
-- Oracle Cloud x86 deployment guide, loopback-only API/Web host ports, Caddy TLS sample, health checks, PostgreSQL/Redis/export-volume backup and restore scripts.
-- CI steps for fuzz runner validation, real Foundry/Echidna task execution, and backup/restore rehearsal.
-- Skill and repository agent entrypoint under `.agents/skills/chainsentinel-continuation/` and `AGENTS.md`.
+## CI 当前状态与下一步
 
-## Current verification gap
+最新提交对应的 GitHub Actions：
+- Run：[#530](https://github.com/wangkkk/ChainSentinel/actions/runs/49777223401)
+- HEAD：`221ec16b730ab68fef8e0c0384f98ec83ee5ef02`
+- 最近一次尝试返回 failure，但 GitHub Jobs API 中两个 Job 均没有 Steps、没有 Runner 名称或日志；这不是已定位的代码测试失败。曾尝试重新运行，仍出现未分配 Runner 即结束的情况。
+- 之前最后一次有实际执行日志的完整 Docker E2E（Run #441）已通过认证 E2E、Fuzz Runner 单元测试、Docker Compose 配置、Slither/Wake/Mythril Runner 构建和 Wake/Slither smoke；其 Foundry/Echidna pipeline E2E 因上文的 Response Body 测试脚本问题失败，修复后尚未获得新的有效 CI 结果。
 
-The latest full CI run must be inspected before any feature is marked complete. In particular, confirm:
-1. The Echidna v2.4.0 image builds successfully and exposes `forge`, `echidna`, and the pinned Solidity 0.8.30 compiler.
-2. Fuzz runner unit tests pass inside the read-only container.
-3. `scripts/fuzz-e2e.mjs` completes both Foundry and Echidna engines and returns no findings for the safe fixture.
-4. `scripts/backup-restore-e2e.sh` restores PostgreSQL, Redis and export files and all health checks pass.
-5. The final CI run for the current HEAD is green.
+下次继续时按以下顺序执行：
 
-If any step fails, inspect the exact job log, fix the root cause on `develop`, and wait for the new run. Do not weaken or skip the test.
+1. 先检查 `develop` HEAD、GitHub Actions 最新 Run 和 Jobs。优先让当前 HEAD 的 CI 真正分配 Runner 并执行；不要把没有 Steps/日志的立即失败误判为代码失败。
+2. 若 CI 仍无法分配 Runner，保留现有代码，不要为了制造绿灯而跳过测试或降低测试强度；向所有者说明这是 GitHub Actions 执行环境阻塞。
+3. 一旦 CI 正常运行，先处理 API typecheck/build 和单元测试，再处理 Docker Compose E2E。重点验证 Fuzz E2E、异步导出、备份/恢复演练、MFA/邮箱验证、内部告警和多 RPC。
+4. 若出现真实失败，读取对应 Job 日志，定位根因、修复并在 `develop` 重跑。
+5. Slither 多版本矩阵通过真实 Runner 测试后，更新状态为已验证；Wake、Mythril、Foundry/Echidna 仍固定在 0.8.30，不要在未实现前写成全引擎支持多版本。
+6. Oracle Cloud 真实实例、DNS/TLS、长期运行和异地备份恢复需要实际 OCI 账号/资源。没有所有者明确授权，不要创建可能产生费用的云资源。
+7. 不实现上述三个排除项，不合并到 `main`。
 
-## Files added or changed in this phase
+## 仍需明确的外部限制
 
-- `apps/api/src/mfa.ts`, `auth.ts`, `server.ts`, `config.ts`, `queue.ts`, `fuzz-worker.ts`
-- `apps/web/app/page.tsx`, `apps/web/app/verify-email/page.tsx`, `apps/web/app/api/[...path]/route.ts`
-- `services/scanner/app/main.py` and scanner tests
-- `services/fuzz-runner/Dockerfile`, `app.py`, and runner tests
-- `deploy/docker-compose.yml`, `deploy/oracle-cloud/README.md`, `deploy/oracle-cloud/Caddyfile`
-- `database/migrations/013_user_mfa.sql`, `014_email_verification.sql`, `015_fuzz_tasks.sql`
-- `scripts/fuzz-e2e.mjs`, `backup-stack.sh`, `restore-stack.sh`, `health-check.sh`, `backup-restore-e2e.sh`
-- API/security/development docs, feature status, README, CHANGELOG and continuation Skill.
-
-## Next actions
-
-1. Inspect GitHub Actions run 411 and its API job steps/logs.
-2. Fix any Foundry/Echidna Docker build, CLI, test, or task pipeline failures.
-3. Fix any backup/restore rehearsal failure and verify restored Redis key count, export file count, PostgreSQL row count, and service health.
-4. Update `docs/feature-status.md` with separate implementation and verification status only after the current HEAD CI passes.
-5. Continue auditing the repository roadmap for any remaining in-scope items. Do not stop after these listed modules if other unfinished in-scope features remain.
-6. Keep `develop` as the only development branch; merge to `main` only after explicit owner approval.
-
-## External prerequisites
-
-- Real OCI provisioning, DNS/TLS validation, cost approval, long-term soak tests, and offsite Object Storage backup verification require access and authorization from the owner. Do not create paid cloud resources without explicit approval.
-- Email and Telegram real delivery require owner-provided credentials and recipients. CI must continue using mocks.
-- Mainnet RPC trace coverage depends on the selected provider and credentials.
+- 多用户数据仍是共享数据空间，尚无租户级隔离。
+- Wake、Mythril 和 Foundry/Echidna 当前仍固定 Solidity 0.8.30。
+- 复杂 Hardhat/Foundry 工程结构、跨文件依赖和多编译器项目仍需更多兼容性验证。
+- 主网只读 smoke 仅检查链 ID/区块高度；trace 覆盖取决于 RPC 服务商。
+- 生产环境真实 OCI 长期稳定性、备份异地保存和恢复时间目标尚未实测。
