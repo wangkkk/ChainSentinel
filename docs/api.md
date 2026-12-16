@@ -2,7 +2,7 @@
 
 基础地址：`http://localhost:3000`
 
-除 `GET /health` 外，API 可通过 `API_ACCESS_TOKEN` 启用 Bearer Token 认证。生产环境必须设置至少 32 个字符的随机密钥；请求头格式为 `Authorization: Bearer <token>`。开发环境留空时不启用认证。
+除 `GET /health` 外，配置 `API_ACCESS_TOKEN` 后所有 API 路由均要求 Bearer Token；缺失或不正确时返回 HTTP 401。生产环境必须设置至少 32 个字符的随机密钥；请求头格式为 `Authorization: Bearer <token>`。开发环境留空时不启用认证。
 
 ## 管理后台
 
