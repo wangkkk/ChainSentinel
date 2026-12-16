@@ -1091,6 +1091,88 @@ app.get("/api/v1/custom-rules/:ruleKey/tests", async (request, reply) => {
   return reply.send({ data: result.rows });
 });
 
+const fuzzTaskRequest = z.object({
+  chain:z.enum(["ethereum","bsc","base"]),
+  address:z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+  contractName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/),
+  compilerVersion:z.string().default("0.8.30").max(80),
+  files:z.array(sourceFile).min(1).max(100),
+  testLimit:z.number().int().min(100).max(100000).default(10000),
+  seqLen:z.number().int().min(1).max(100).default(50),
+  timeoutSeconds:z.number().int().min(10).max(180).default(60)
+}).strict().superRefine((value,context) => {
+  const totalBytes=value.files.reduce((sum,file)=>sum+Buffer.byteLength(file.content,"utf8"),0);
+  if (totalBytes>2*1024*1024) context.addIssue({code:"custom",message:"Source bundle exceeds 2 MiB",path:["files"]});
+  const paths=new Set<string>();
+  for (const file of value.files) {
+    const normalized=file.path.replace(/\\/g,"/");
+    if (normalized.startsWith("/") || normalized.split("/").some(part=>part==="" || part==="." || part==="..") ||
+        ["foundry.toml","echidna.yaml"].includes(normalized.toLowerCase())) {
+      context.addIssue({code:"custom",message:"Source bundle contains an unsafe path",path:["files"]});
+    }
+    if (paths.has(normalized)) context.addIssue({code:"custom",message:"Duplicate source path",path:["files"]});
+    paths.add(normalized);
+  }
+  if (!value.files.some(file=>file.path.toLowerCase().endsWith(".sol"))) {
+    context.addIssue({code:"custom",message:"At least one Solidity file is required",path:["files"]});
+  }
+  if (!value.files.some(file=>file.path.toLowerCase().startsWith("test/") && file.path.toLowerCase().endsWith(".sol"))) {
+    context.addIssue({code:"custom",message:"A Foundry test file under test/ is required",path:["files"]});
+  }
+  if (!value.files.some(file=>/function\s+echidna_[A-Za-z0-9_]*\s*\(/.test(file.content))) {
+    context.addIssue({code:"custom",message:"An Echidna echidna_ property function is required",path:["files"]});
+  }
+  if (!/^v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?$/.test(value.compilerVersion)) {
+    context.addIssue({code:"custom",message:"Only Solidity 0.8.30 is supported by the fuzz runner",path:["compilerVersion"]});
+  }
+});
+
+app.post("/api/v1/fuzz-tasks",async (request,reply)=>{
+  const parsed=fuzzTaskRequest.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({error:"invalid_fuzz_task",details:parsed.error.flatten()});
+  const actor=request.authUser;
+  const requestedBy=actor && actor.id!=="service-token" ? actor.id : null;
+  const active=await db.query(
+    "SELECT COUNT(*)::int AS count FROM fuzz_tasks WHERE status IN ('queued','running') AND (($1::uuid IS NULL AND requested_by IS NULL) OR requested_by=$1)",
+    [requestedBy]
+  );
+  if (active.rows[0].count>=3) return reply.code(429).send({error:"fuzz_task_limit_reached",message:"At most three fuzz tasks may be active per account."});
+  const taskId=randomUUID();
+  const payload={
+    chain:parsed.data.chain,address:parsed.data.address.toLowerCase(),
+    contract_name:parsed.data.contractName,compiler_version:parsed.data.compilerVersion,
+    files:parsed.data.files,test_limit:parsed.data.testLimit,seq_len:parsed.data.seqLen,
+    timeout_seconds:parsed.data.timeoutSeconds
+  };
+  await db.query(
+    "INSERT INTO fuzz_tasks(id,requested_by,chain,address,contract_name,request,status) VALUES($1,$2,$3,$4,$5,$6::jsonb,'queued')",
+    [taskId,requestedBy,payload.chain,payload.address,payload.contract_name,JSON.stringify(payload)]
+  );
+  try {
+    await fuzzQueue.add("run-foundry-echidna",{taskId},{jobId:taskId});
+  } catch(error) {
+    const message=error instanceof Error ? error.message : String(error);
+    await db.query("UPDATE fuzz_tasks SET status='failed',error=$2,finished_at=NOW() WHERE id=$1",[taskId,message.slice(0,4000)]);
+    throw error;
+  }
+  return reply.code(202).send({data:{taskId,status:"queued"}});
+});
+
+app.get("/api/v1/fuzz-tasks/:taskId",async (request,reply)=>{
+  const params=z.object({taskId:z.string().uuid()}).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({error:"invalid_fuzz_task_id"});
+  const result=await db.query(
+    "SELECT id,requested_by,chain,address,contract_name,status,results,error,created_at,started_at,finished_at FROM fuzz_tasks WHERE id=$1",
+    [params.data.taskId]
+  );
+  if (!result.rowCount) return reply.code(404).send({error:"fuzz_task_not_found"});
+  const task=result.rows[0];
+  if (request.authUser?.role!=="admin" && task.requested_by!==request.authUser?.id) {
+    return reply.code(404).send({error:"fuzz_task_not_found"});
+  }
+  return {data:task};
+});
+
 app.post("/api/v1/scans", async (request, reply) => {
   const parsed = scanRequest.safeParse(request.body);
   if (!parsed.success) {
