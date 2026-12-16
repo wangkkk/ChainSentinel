@@ -656,7 +656,7 @@ app.get("/api/v1/scans", async (request, reply) => {
       WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR st.status=$2)`,filters),
     db.query(`SELECT st.id,st.status,st.reason,st.analysis_profile,st.created_at,st.started_at,st.finished_at,st.error,
       c.chain_id,TRIM(c.address) AS address,
-      COALESCE((SELECT jsonb_agg(jsonb_build_object('engine',sr.engine,'version',sr.engine_version,'status',sr.status,'findingCount',sr.finding_count))
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('engine',sr.engine,'version',sr.engine_version,'status',sr.status,'findingCount',(SELECT COUNT(*)::int FROM vulnerability_evidence ve WHERE ve.scan_result_id=sr.id)))
         FROM scan_results sr WHERE sr.task_id=st.id),'[]'::jsonb) AS engines
       FROM scan_tasks st JOIN contracts c ON c.id=st.contract_id
       WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR st.status=$2)
