@@ -52,7 +52,17 @@ jobs:
         working-directory: services/runner
         run: python -m pytest -q
       - name: Validate Python syntax
-        run: python -m compileall -q services/scanner/app services/runner/app
+        run: python -m compileall -q services/scanner/app services/runner/app services/wake-runner/app
+      - name: Build isolated Wake runner image
+        run: docker build -t chainsentinel-wake-runner:test services/wake-runner
+      - name: Run real Wake detector integration smoke test
+        run: |
+          docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 2g --cpus 1 --pids-limit 128 \
+            -v "$PWD/services/wake-runner/runner_integration_check.py:/opt/smoke_test.py:ro" \
+            --entrypoint python chainsentinel-wake-runner:test /opt/smoke_test.py
       - name: Build isolated Slither runner image
         run: docker build -t chainsentinel-runner:test services/runner
       - name: Run real Slither integration smoke test in an isolated container
