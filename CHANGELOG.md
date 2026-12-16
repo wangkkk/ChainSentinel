@@ -18,4 +18,4 @@ Notable changes are recorded here.
 
 ### Not implemented yet
 - Isolated Slither/Aderyn execution, finding normalization and deduplication, automated source acquisition, chain listeners, dashboard, and outbound notifications.
-- Runtime verification of the complete Docker pipeline.
+- Runtime verification of the complete Docker pipeline and automated test coverage.
