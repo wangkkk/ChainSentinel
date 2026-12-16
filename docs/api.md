@@ -72,3 +72,13 @@ Returns the persisted task status and timestamps. Status values are:
 - `cancelled`: reserved for future cancellation support
 
 A queued response is not evidence that a scan completed. In the current milestone, the scanner deliberately returns `not_implemented`, so valid tasks will end in `blocked` until the isolated runner is available.
+
+## Get normalized findings
+
+`GET /api/v1/scans/{taskId}/findings`
+
+Returns normalized vulnerabilities detected by the task, ordered by severity, with evidence grouped from the engine runs belonging to that task. Each evidence item retains its engine, engine version, rule ID, source location, snippet, and raw finding when supplied.
+
+Findings are deduplicated across engines using a fingerprint derived from chain, contract address, source hash, canonical vulnerability category, normalized source path, and source line. Engine-specific rule IDs are stored as evidence provenance and do not define vulnerability identity.
+
+This endpoint returns an empty array until an engine actually reports findings. The current scanner still does not execute Slither or Aderyn, so adding this persistence layer does not mean real vulnerability scanning is available.
