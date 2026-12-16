@@ -15,6 +15,18 @@ FIXTURES_DIR = Path(os.getenv("BENCHMARK_FIXTURES_DIR", "/opt/fixtures"))
 manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text(encoding="utf-8"))
 summary = []
 
+# Verify that every advertised compiler is actually present in the isolated image.
+from app.main import SUPPORTED_SOLC_VERSIONS, select_solc_version
+for compiler in sorted(SUPPORTED_SOLC_VERSIONS):
+    selected, error = select_solc_version(compiler)
+    assert selected, {"compiler": compiler, "error": error}
+    version_output = __import__("subprocess").run(
+        ["solc", "--version"], capture_output=True, text=True, timeout=10, check=True
+    ).stdout
+    assert compiler in version_output, {"expected": compiler, "actual": version_output}
+selected, error = select_solc_version(manifest["solidityVersion"])
+assert selected, {"compiler": manifest["solidityVersion"], "error": error}
+
 for fixture in manifest["fixtures"]:
     source_path = FIXTURES_DIR / fixture["fixture"]
     source = source_path.read_text(encoding="utf-8")
