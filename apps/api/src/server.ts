@@ -1095,8 +1095,8 @@ app.get("/api/v1/custom-rules/:ruleKey/tests", async (request, reply) => {
 const fuzzTaskRequest = z.object({
   chain:z.enum(["ethereum","bsc","base"]),
   address:z.string().regex(/^0x[a-fA-F0-9]{40}$/),
-  contractName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/),
-  compilerVersion:z.string().default("0.8.30").max(80),
+  contractName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/).max(80),
+  compilerVersion:z.string().max(80).default("0.8.30"),
   files:z.array(sourceFile).min(1).max(100),
   testLimit:z.number().int().min(100).max(100000).default(10000),
   seqLen:z.number().int().min(1).max(100).default(50),
