@@ -36,7 +36,7 @@ export const config = schema.superRefine((value, context) => {
   if ((value.BOOTSTRAP_ADMIN_EMAIL === "") !== (value.BOOTSTRAP_ADMIN_PASSWORD === "")) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_PASSWORD"], message: "Bootstrap admin email and password must be configured together" });
   }
-  if (value.BOOTSTRAP_ADMIN_EMAIL && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.BOOTSTRAP_ADMIN_EMAIL)) {
+  if (value.BOOTSTRAP_ADMIN_EMAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.BOOTSTRAP_ADMIN_EMAIL)) {
     context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_EMAIL"], message: "Bootstrap admin email is invalid" });
   }
   if (value.NODE_ENV === "production" && value.BOOTSTRAP_ADMIN_PASSWORD && value.BOOTSTRAP_ADMIN_PASSWORD.length < 16) {
