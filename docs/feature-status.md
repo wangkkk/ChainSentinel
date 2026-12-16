@@ -17,14 +17,14 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 | Python scanner service | Initial | Request validation, engine inventory, and automated validation tests; no engine execution |
 | Slither execution | Planned | Requires isolated runner |
 | Aderyn execution | Planned | Requires isolated runner |
-| Finding normalization/deduplication | Planned | Shared types only; not persisted |
+| Finding normalization/deduplication | Initial | Canonical categories, engine-independent fingerprints, transactional vulnerability/evidence persistence, and task-scoped query API; database integration tests pending |
 | Chain listeners | Planned | Ethereum, BNB Chain, Base |
 | Explorer source acquisition | Planned | API keys/rate limits to be handled |
 | Contract/version tracking | Initial | Manual source versions stored; automated ingestion pending |
 | API authentication and rate limiting | Planned | Do not expose API publicly until implemented |
 | Next.js dashboard | Planned | Not started |
 | Email / Telegram disclosure | Planned | Human approval; disabled by default |
-| CI | Initial | API typecheck/build, Python syntax, Compose config validation |
+| CI | Initial | API typecheck/build/unit tests, Python syntax/tests, Compose config validation |
 | Scanner tests | Initial | Python API validation tests run in CI; API/worker/database integration tests remain planned |
 
 ## Milestones
@@ -43,7 +43,7 @@ This is the implementation ledger. "Initial" means code exists but has not yet p
 - [x] Source bundle input/storage model
 - [ ] Isolated Slither adapter
 - [ ] Isolated Aderyn adapter
-- [ ] Finding normalization and deduplication
+- [x] Finding normalization and deduplication (implementation added; database integration verification pending)
 - [ ] End-to-end and failure-recovery tests
 
 ### M2 — Chain discovery
