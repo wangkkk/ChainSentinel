@@ -34,7 +34,7 @@
 | Telegram 通知 | 已实现，待 CI 验证 | Telegram Bot API 发送；仅管理员显式调用并提供 Chat ID 和内容；CI 使用 Mock，不发真实消息 |
 | 异步大型 Excel 导出 | 已实现，待 CI 验证 | BullMQ Export Worker、持久化任务、按用户授权下载、24 小时过期和共享卷文件清理；每工作表默认最多 100,000 行 |
 | Foundry / Echidna 深度模糊测试 | 已实现，待 CI 验证 | 异步任务、Foundry 单元测试与 Echidna 属性测试、独立容器、FFI 禁用、无外网、CPU/内存/进程/时间限制；当前使用本地模拟而非主网 Fork |
-| 生产环境部署与灾备验证 | 部分实现，待 CI 验证 | Oracle Cloud x86 AMD 部署指南、Caddy TLS、回环端口绑定、PostgreSQL/Redis/导出文件备份与恢复、容器健康检查已加入；仍需真实 OCI 环境长期运行、异地备份验证和负载测试 |
+| 生产环境部署与灾备验证 | 部分实现，待 CI 验证 | Oracle Cloud x86 AMD 部署指南、Caddy TLS、回环端口绑定、PostgreSQL/Redis/导出文件一致性备份与恢复、CI 恢复演练和容器健康检查已加入；仍需真实 OCI 环境长期运行、异地备份验证和负载测试 |
 | 登录防爆破 | 已编码，待 CI 验证 | PostgreSQL 持久化；邮箱和来源 IP 双维度失败次数限制，默认 15 分钟邮箱 10 次、IP 40 次 |
 
 ## 明确不在本轮开发范围
