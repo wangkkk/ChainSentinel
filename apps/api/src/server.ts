@@ -1158,6 +1158,20 @@ app.post("/api/v1/fuzz-tasks",async (request,reply)=>{
   return reply.code(202).send({data:{taskId,status:"queued"}});
 });
 
+app.get("/api/v1/fuzz-tasks",async (request,reply)=>{
+  const query=z.object({page:z.coerce.number().int().min(1).default(1),pageSize:z.coerce.number().int().min(1).max(100).default(20)}).safeParse(request.query);
+  if (!query.success) return reply.code(400).send({error:"invalid_pagination"});
+  const actor=request.authUser;
+  const admin=actor?.role==="admin";
+  const owner=actor && actor.id!=="service-token" && actor.id!=="development" ? actor.id : null;
+  const [count,rows]=await Promise.all([
+    db.query("SELECT COUNT(*)::int AS total FROM fuzz_tasks WHERE ($1::boolean=TRUE OR requested_by=$2)",[admin,owner]),
+    db.query("SELECT id,chain,address,contract_name,status,error,created_at,started_at,finished_at FROM fuzz_tasks WHERE ($1::boolean=TRUE OR requested_by=$2) ORDER BY created_at DESC LIMIT $3 OFFSET $4",
+      [admin,owner,query.data.pageSize,(query.data.page-1)*query.data.pageSize])
+  ]);
+  return {data:rows.rows,pagination:{page:query.data.page,pageSize:query.data.pageSize,total:count.rows[0].total}};
+});
+
 app.get("/api/v1/fuzz-tasks/:taskId",async (request,reply)=>{
   const params=z.object({taskId:z.string().uuid()}).safeParse(request.params);
   if (!params.success) return reply.code(400).send({error:"invalid_fuzz_task_id"});
