@@ -44,18 +44,18 @@ Do not implement those excluded areas unless the owner later changes the instruc
 Use the actual repository and `docs/feature-status.md` as the source of truth. Expected work includes:
 
 1. **Authentication hardening**
-   - Persistent login brute-force protection with account and source-IP limits.
+   - Persistent login brute-force protection with account and source-IP limits (implemented; confirm current CI).
    - TOTP MFA enrollment, verification, recovery/disable safeguards, and session handling.
    - Email verification using a configurable outbound email provider.
    - Secure token storage, expiry, single-use semantics, rate limits, and audit events.
 2. **Email and Telegram notifications**
-   - Configurable provider credentials via environment variables.
+   - Configurable provider credentials via environment variables (Resend and Telegram adapters implemented; confirm current CI).
    - Explicitly initiated, authorized delivery with recipient and message supplied by the operator.
    - Safe templates, escaping, timeouts, retries where appropriate, and no secret leakage.
    - Tests using fake/mock transports; no real messages during CI.
    - Do not add contact management or a disclosure approval/status workflow.
 3. **Asynchronous large XLSX exports**
-   - Queue-backed export jobs, persisted job metadata, bounded worker memory, download endpoint, expiry/cleanup, and access control.
+   - Queue-backed export jobs, persisted job metadata, bounded worker memory, download endpoint, expiry/cleanup, and access control (implemented; confirm current CI).
    - Preserve existing synchronous export for small result sets if appropriate.
 4. **Foundry and Echidna fuzzing**
    - Isolated runners, CPU/memory/time/process limits, deterministic test fixtures, explicit property harnesses, and no mainnet transactions.
