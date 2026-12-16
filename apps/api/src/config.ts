@@ -21,6 +21,8 @@ const schema = z.object({
   SCAN_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
   DISCOVERY_QUEUE_NAME: z.string().default("contract-discovery"),
   EXPORT_QUEUE_NAME: z.string().default("contract-exports"),
+  FUZZ_QUEUE_NAME: z.string().default("contract-fuzzing"),
+  FUZZ_TASK_TIMEOUT_SECONDS: z.coerce.number().int().min(30).max(600).default(420),
   EXPORTS_DIR: z.string().default("/data/exports"),
   EXPORT_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   EXPORT_MAX_ROWS_PER_SHEET: z.coerce.number().int().min(10000).max(500000).default(100000),
