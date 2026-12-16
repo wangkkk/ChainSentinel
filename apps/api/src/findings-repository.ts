@@ -1,0 +1,71 @@
+import type { PoolClient } from "pg";
+import type { EngineResult, Finding } from "@chainsentinel/shared";
+import { higherSeverity, normalizeEngineFinding } from "./findings.js";
+
+export async function persistEngineResults(
+  client: PoolClient,
+  input: {
+    taskId: string;
+    contractId: number;
+    contractVersionId: number;
+    chainId: number;
+    address: string;
+    sourceHash: string;
+    engines: EngineResult[];
+  }
+): Promise<void> {
+  for (const engine of input.engines) {
+    const result = await client.query(
+      `INSERT INTO scan_results(task_id, engine, engine_version, status, duration_ms, raw_output)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [input.taskId, engine.engine, engine.version ?? null, engine.status,
+        engine.durationMs ?? 0, JSON.stringify(engine)]
+    );
+    const scanResultId = result.rows[0].id as number;
+    for (const rawFinding of engine.findings ?? []) {
+      const finding = normalizeEngineFinding(rawFinding as Finding, engine, {
+        chainId: input.chainId, address: input.address, sourceHash: input.sourceHash
+      });
+      const existing = await client.query(
+        "SELECT id, severity FROM vulnerabilities WHERE contract_id = $1 AND fingerprint = $2 FOR UPDATE",
+        [input.contractId, finding.fingerprint]
+      );
+      let vulnerabilityId: number;
+      if (existing.rowCount) {
+        vulnerabilityId = existing.rows[0].id as number;
+        await client.query(
+          `UPDATE vulnerabilities SET
+             severity = $2, confidence = $3, last_detected_at = NOW(),
+             title = $4, description = $5, category = $6,
+             contract_version_id = $7, source_path = $8, source_line = $9
+           WHERE id = $1`,
+          [vulnerabilityId, higherSeverity(existing.rows[0].severity, finding.severity),
+            finding.confidence, finding.title, finding.description, finding.category,
+            input.contractVersionId, finding.file, finding.line]
+        );
+      } else {
+        const inserted = await client.query(
+          `INSERT INTO vulnerabilities
+             (contract_id, contract_version_id, fingerprint, title, description, category,
+              severity, confidence, source_path, source_line)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (contract_id, fingerprint) DO UPDATE SET last_detected_at = NOW()
+           RETURNING id`,
+          [input.contractId, input.contractVersionId, finding.fingerprint, finding.title,
+            finding.description, finding.category, finding.severity, finding.confidence,
+            finding.file, finding.line]
+        );
+        vulnerabilityId = inserted.rows[0].id as number;
+      }
+      await client.query(
+        `INSERT INTO vulnerability_evidence
+           (vulnerability_id, scan_result_id, file_path, line_number, evidence,
+            rule_id, end_line, column_number, raw_finding)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT DO NOTHING`,
+        [vulnerabilityId, scanResultId, finding.file, finding.line, finding.evidence,
+          finding.ruleId, finding.endLine, finding.column, JSON.stringify(finding.raw)]
+      );
+    }
+  }
+}
