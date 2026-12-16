@@ -118,6 +118,21 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  async function testRule(rule: Json) {
+    try {
+      const result = await api(`/api/v1/custom-rules/${encodeURIComponent(rule.rule_key)}/test`, {
+        method: "POST",
+        body: JSON.stringify({
+          chain: scanChain,
+          address: scanAddress || "0x1111111111111111111111111111111111111111",
+          compilerVersion: "0.8.30",
+          files: [{ path: "src/RuleTest.sol", content: scanSource }]
+        })
+      });
+      setError(`规则试跑完成：${result.data.status}，命中 ${result.data.matchedCount} 项。`);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
   async function toggleRule(rule: Json) {
     try {
       await api(`/api/v1/custom-rules/${encodeURIComponent(rule.rule_key)}`, {
@@ -200,7 +215,7 @@ export default function Home() {
 
       {active === "rules" && <div className="content"><div className="toolbar"><div><h2>自定义漏洞规则</h2><p>使用受限 Solidity AST 匹配规则扩展检测，不执行用户上传代码。</p></div></div>
         <div className="panel form-panel"><PanelTitle title="新增 AST 规则" sub="首版支持 member_access 和 function_call"/><form className="form-grid" onSubmit={createRule}><label>规则 ID<input value={ruleId} onChange={e=>setRuleId(e.target.value)} required/></label><label>规则名称<input value={ruleName} onChange={e=>setRuleName(e.target.value)} required/></label><label>匹配对象<select value={ruleBase} onChange={e=>setRuleBase(e.target.value)}><option value="tx">tx</option><option value="block">block</option><option value="msg">msg</option></select></label><label>成员名称<input value={ruleMember} onChange={e=>setRuleMember(e.target.value)}/></label><label>严重程度<select value={ruleSeverity} onChange={e=>setRuleSeverity(e.target.value)}><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="informational">Informational</option></select></label><div className="align-end"><button className="button primary">创建规则</button></div></form></div>
-        <div className="panel"><PanelTitle title="规则列表" sub="启用的规则会参与后续扫描"/><table><thead><tr><th>ID</th><th>规则</th><th>类别</th><th>严重程度</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((rule:Json)=><tr key={rule.rule_key}><td className="mono">{rule.rule_key}</td><td>{rule.name}</td><td>{rule.category}</td><td><Status value={rule.severity}/></td><td>v{rule.version}</td><td><Status value={rule.enabled?"enabled":"disabled"}/></td><td><button className="text-button" onClick={()=>void toggleRule(rule)}>{rule.enabled?"停用":"启用"}</button></td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无自定义规则"/>}</div>
+        <div className="panel"><PanelTitle title="规则列表" sub="启用的规则会参与后续扫描"/><table><thead><tr><th>ID</th><th>规则</th><th>类别</th><th>严重程度</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((rule:Json)=><tr key={rule.rule_key}><td className="mono">{rule.rule_key}</td><td>{rule.name}</td><td>{rule.category}</td><td><Status value={rule.severity}/></td><td>v{rule.version}</td><td><Status value={rule.enabled?"enabled":"disabled"}/></td><td><button className="text-button" onClick={()=>void testRule(rule)}>试跑</button><button className="text-button" onClick={()=>void toggleRule(rule)}>{rule.enabled?"停用":"启用"}</button></td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无自定义规则"/>}</div>
       </div>}
     </main>
   </div>;

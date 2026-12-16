@@ -7,7 +7,11 @@
 ## 历史区块任务 API
 
 - `POST /api/v1/discovery/jobs`：创建指定链、起止区块和批次大小的历史发现任务。
+- `GET /api/v1/discovery/jobs`：分页列出任务，可按链和状态筛选。
 - `GET /api/v1/discovery/jobs/{jobId}`：查询进度、下一个区块、trace 能力和错误。
+- `POST /api/v1/discovery/jobs/{jobId}/pause`：暂停任务；当前批次完成后保存游标。
+- `POST /api/v1/discovery/jobs/{jobId}/resume`：从游标恢复。
+- `POST /api/v1/discovery/jobs/{jobId}/cancel`：取消未完成任务。
 - `discovery-worker`：按批次扫描区块，将发现结果写入 `contracts` 和 `contract_deployments`，并在同一事务写入 `source_fetch_jobs` outbox。历史任务更新自己的 `next_block`，不会推进实时监听专用的 `chain_cursors`。
 
 ## 实时监控
