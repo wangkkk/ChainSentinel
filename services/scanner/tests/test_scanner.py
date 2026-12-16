@@ -72,3 +72,9 @@ def test_rejects_invalid_evm_address():
     payload["address"] = "not-an-address"
     response = client.post("/api/v1/scan", json=payload)
     assert response.status_code == 422
+
+def test_rejects_windows_style_path_traversal():
+    payload = valid_payload()
+    payload["files"][0]["path"] = r"src\\..\\outside.sol"
+    response = client.post("/api/v1/scan", json=payload)
+    assert response.status_code == 422
