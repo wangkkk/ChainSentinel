@@ -88,7 +88,7 @@ jobs:
             -v "$PWD/services/runner/runner_integration_check.py:/opt/smoke_test.py:ro" \
             -v "$PWD/services/runner/tests/fixtures:/opt/fixtures:ro" \
             -e BENCHMARK_FIXTURES_DIR=/opt/fixtures \
-            --entrypoint python chainsentinel-runner:test /opt/smoke_test.py
+            --entrypoint /app/entrypoint.sh chainsentinel-runner:test python /opt/smoke_test.py
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
