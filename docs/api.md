@@ -79,6 +79,14 @@
 
 创建并启用的规则会自动加入后续扫描任务。支持 `member_access` 和 `function_call` 两种 AST 匹配类型。完整定义见[自定义规则说明](custom-rules.md)。
 
+## 扫描任务列表
+
+`GET /api/v1/scans?page=1&pageSize=25&chainId=1&status=completed`：分页查询扫描任务，可按链和状态筛选，并返回各引擎执行摘要。
+
+## 全局漏洞列表
+
+`GET /api/v1/findings?page=1&pageSize=25&chainId=1&severity=high&status=open&category=reentrancy`：分页查询漏洞，可按链、严重程度、状态和类别筛选。
+
 ## 查询扫描任务
 
 `GET /api/v1/scans/{taskId}`

@@ -51,6 +51,16 @@ if (!listResponse.ok) throw new Error(`Contract list returned HTTP ${listRespons
 const list = await listResponse.json();
 if (!list.data.some((item) => item.address.toLowerCase() === contract)) throw new Error("Discovered contract missing from archive list");
 
+const scanListResponse = await fetch(`${api}/api/v1/scans?page=1&pageSize=10&chainId=1`);
+if (!scanListResponse.ok) throw new Error(`Scan list returned HTTP ${scanListResponse.status}`);
+const scanList = await scanListResponse.json();
+if (!Array.isArray(scanList.data) || !scanList.pagination) throw new Error("Scan list response is malformed");
+
+const findingsResponse = await fetch(`${api}/api/v1/findings?page=1&pageSize=10&chainId=1`);
+if (!findingsResponse.ok) throw new Error(`Finding list returned HTTP ${findingsResponse.status}`);
+const findingList = await findingsResponse.json();
+if (!Array.isArray(findingList.data) || !findingList.pagination) throw new Error("Finding list response is malformed");
+
 const statsResponse = await fetch(`${api}/api/v1/stats`);
 if (!statsResponse.ok) throw new Error(`Statistics returned HTTP ${statsResponse.status}`);
 const stats = await statsResponse.json();

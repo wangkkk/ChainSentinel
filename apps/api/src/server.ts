@@ -246,6 +246,39 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
   return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows } };
 });
 
+const findingListQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  chainId: z.coerce.number().int().positive().optional(),
+  severity: z.enum(["critical","high","medium","low","informational"]).optional(),
+  status: z.string().min(1).max(32).optional(),
+  category: z.string().min(1).max(64).optional()
+}).strict();
+
+app.get("/api/v1/findings", async (request, reply) => {
+  const parsed = findingListQuery.safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid query", details: parsed.error.flatten() });
+  const { page,pageSize,chainId,severity,status,category } = parsed.data;
+  const filters = [chainId ?? null,severity ?? null,status ?? null,category ?? null];
+  const [count,result] = await Promise.all([
+    db.query(`SELECT COUNT(*)::int AS total FROM vulnerabilities v
+      JOIN contracts c ON c.id=v.contract_id
+      WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR v.severity=$2)
+        AND ($3::text IS NULL OR v.status=$3) AND ($4::text IS NULL OR v.category=$4)`,filters),
+    db.query(`SELECT v.id,v.fingerprint,c.chain_id,TRIM(c.address) AS address,
+      v.category,v.title,v.description,v.severity,v.confidence,v.status,v.source_path,v.source_line,
+      v.first_detected_at,v.last_detected_at,
+      (SELECT COUNT(DISTINCT ve.scan_result_id)::int FROM vulnerability_evidence ve WHERE ve.vulnerability_id=v.id) AS evidence_count
+      FROM vulnerabilities v JOIN contracts c ON c.id=v.contract_id
+      WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR v.severity=$2)
+        AND ($3::text IS NULL OR v.status=$3) AND ($4::text IS NULL OR v.category=$4)
+      ORDER BY CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+        WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,v.last_detected_at DESC
+      LIMIT $5 OFFSET $6`,[...filters,pageSize,(page-1)*pageSize])
+  ]);
+  return { data: result.rows, pagination: { page,pageSize,total:count.rows[0].total } };
+});
+
 app.get("/api/v1/stats", async () => {
   const [totals, severities, chains, taskStatuses] = await Promise.all([
     db.query(`SELECT
@@ -603,6 +636,33 @@ app.post("/api/v1/scans", async (request, reply) => {
   }
 
   return reply.code(202).send({ data: { taskId, state: "queued", chain: input.chain, address, analysisProfile: input.analysisProfile } });
+});
+
+const scanListQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  chainId: z.coerce.number().int().positive().optional(),
+  status: z.enum(["queued","running","completed","blocked","failed","cancelled"]).optional()
+}).strict();
+
+app.get("/api/v1/scans", async (request, reply) => {
+  const parsed = scanListQuery.safeParse(request.query);
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid query", details: parsed.error.flatten() });
+  const { page,pageSize,chainId,status } = parsed.data;
+  const filters = [chainId ?? null,status ?? null];
+  const [count,result] = await Promise.all([
+    db.query(`SELECT COUNT(*)::int AS total FROM scan_tasks st
+      JOIN contracts c ON c.id=st.contract_id
+      WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR st.status=$2)`,filters),
+    db.query(`SELECT st.id,st.status,st.reason,st.analysis_profile,st.created_at,st.started_at,st.finished_at,st.error,
+      c.chain_id,TRIM(c.address) AS address,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('engine',sr.engine,'version',sr.engine_version,'status',sr.status,'findingCount',sr.finding_count))
+        FROM scan_results sr WHERE sr.task_id=st.id),'[]'::jsonb) AS engines
+      FROM scan_tasks st JOIN contracts c ON c.id=st.contract_id
+      WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR st.status=$2)
+      ORDER BY st.created_at DESC LIMIT $3 OFFSET $4`,[...filters,pageSize,(page-1)*pageSize])
+  ]);
+  return { data: result.rows, pagination: { page,pageSize,total:count.rows[0].total } };
 });
 
 app.get("/api/v1/scans/:taskId", async (request, reply) => {
