@@ -29,13 +29,15 @@ def test_engine_inventory_includes_optional_mythril(monkeypatch):
     def fake_get(url, **kwargs):
         if url.endswith("/api/v1/engines"):
             return Response({"slither": True, "slither_version": "0.11.6"})
+        if url.endswith("/api/v1/engine"):
+            return Response({"version": "echidna-2.3.1+foundry"})
         return Response({"engine": "wake", "version": "5.0.0"})
     monkeypatch.setattr(scanner.httpx, "get", fake_get)
     monkeypatch.setattr(scanner, "MYTHRIL_RUNNER_URL", "")
     body = client.get("/api/v1/engines").json()
-    assert [item["id"] for item in body["data"]] == ["slither", "wake", "mythril"]
-    assert all(item["available"] for item in body["data"][:2])
-    assert body["data"][2]["available"] is False
+    assert [item["id"] for item in body["data"]] == ["slither", "wake", "foundry-echidna", "mythril"]
+    assert all(item["available"] for item in body["data"][:3])
+    assert body["data"][3]["available"] is False
 
 
 def test_valid_standard_bundle_is_forwarded_to_static_runners(monkeypatch):
@@ -187,3 +189,48 @@ def test_custom_rule_runner_failure_fails_the_scan(monkeypatch):
     }
     response = client.post("/api/v1/scan", json={**valid_payload(), "custom_rules": [rule]})
     assert response.json()["status"] == "failed"
+
+
+def valid_fuzz_payload():
+    return {
+        "chain": "ethereum",
+        "address": ADDRESS,
+        "contract_name": "EchidnaCounter",
+        "compiler_version": "0.8.30",
+        "files": [{"path": "test/Fuzz.t.sol", "content": "pragma solidity ^0.8.30; contract EchidnaCounter { function echidna_ok() public pure returns (bool) { return true; } }"}],
+        "test_limit": 1000,
+        "seq_len": 20,
+        "timeout_seconds": 30
+    }
+
+
+def test_fuzz_route_forwards_bounded_harness_to_isolated_runner(monkeypatch):
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"status": "completed", "engines": [
+                {"engine": "foundry", "status": "completed", "findings": []},
+                {"engine": "echidna", "status": "completed", "findings": []}
+            ]}
+    captured = {}
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["payload"] = kwargs["json"]
+        captured["timeout"] = kwargs["timeout"]
+        return Response()
+    monkeypatch.setattr(scanner.httpx, "post", fake_post)
+    response = client.post("/api/v1/fuzz/run", json=valid_fuzz_payload())
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert captured["url"] == scanner.FUZZ_RUNNER_URL + "/api/v1/run"
+    assert captured["payload"]["contract_name"] == "EchidnaCounter"
+    assert captured["timeout"] == scanner.FUZZ_RUNNER_TIMEOUT_SECONDS
+
+
+def test_fuzz_route_rejects_unbounded_or_unsupported_requests():
+    body = valid_fuzz_payload()
+    body["test_limit"] = 1000000
+    assert client.post("/api/v1/fuzz/run", json=body).status_code == 422
+    body = valid_fuzz_payload()
+    body["compiler_version"] = "0.8.24"
+    assert client.post("/api/v1/fuzz/run", json=body).status_code == 422
