@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules";
+type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules" | "users";
 type Json = Record<string, any>;
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "overview", label: "总览", icon: "◫" },
@@ -10,7 +10,8 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "findings", label: "漏洞列表", icon: "⚑" },
   { id: "scans", label: "扫描任务", icon: "⌁" },
   { id: "discovery", label: "链上发现", icon: "⌖" },
-  { id: "rules", label: "自定义规则", icon: "⚙" }
+  { id: "rules", label: "自定义规则", icon: "⚙" },
+  { id: "users", label: "用户管理", icon: "♙" }
 ];
 
 async function api(path: string, init?: RequestInit): Promise<Json> {
@@ -62,6 +63,13 @@ export default function Home() {
   const [scanProfile, setScanProfile] = useState("standard");
   const [contractSearch, setContractSearch] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [auth, setAuth] = useState<Json | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState("analyst");
 
   const load = useCallback(async (tab: Tab) => {
     setLoading(true); setError("");
@@ -81,6 +89,8 @@ export default function Home() {
         result = await api("/api/v1/scans?page=1&pageSize=100");
       } else if (tab === "discovery") {
         result = await api("/api/v1/discovery/jobs?page=1&pageSize=100");
+      } else if (tab === "users") {
+        result = await api("/api/v1/users");
       } else {
         result = await api("/api/v1/custom-rules");
       }
@@ -89,7 +99,54 @@ export default function Home() {
     finally { setLoading(false); }
   }, [searchTerm]);
 
-  useEffect(() => { void load(active); }, [active, load]);
+  useEffect(() => {
+    api("/api/v1/auth/me")
+      .then(result => setAuth(result.data))
+      .catch(() => setAuth({ authenticated: false }))
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (auth?.authenticated) void load(active);
+  }, [active, load, auth?.authenticated]);
+
+
+  async function login(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    try {
+      const result = await api("/api/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: loginEmail, password: loginPassword })
+      });
+      setAuth({ ...result.data, authenticated: true });
+      setLoginPassword("");
+      setActive("overview");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function logout() {
+    try { await api("/api/v1/auth/logout", { method: "POST", body: "{}" }); }
+    finally { setAuth({ authenticated: false }); setData({}); setActive("overview"); }
+  }
+
+  async function createUser(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/api/v1/users", { method: "POST", body: JSON.stringify({
+        email: newUserEmail, password: newUserPassword, role: newUserRole
+      })});
+      setNewUserEmail(""); setNewUserPassword("");
+      await load("users");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function updateUser(user: Json, changes: Json) {
+    try {
+      await api(`/api/v1/users/${user.id}`, { method: "PATCH", body: JSON.stringify(changes) });
+      await load("users");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
 
   async function createDiscovery(event: React.FormEvent) {
     event.preventDefault();
@@ -160,6 +217,20 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  if (authLoading) return <div className="login-screen"><div className="login-card">正在验证登录状态…</div></div>;
+  if (!auth?.authenticated) return <div className="login-screen">
+    <form className="login-card" onSubmit={login}>
+      <div className="brand"><div className="brand-mark">CS</div><div><strong>ChainSentinel</strong><small>CONTRACT SECURITY</small></div></div>
+      <div className="eyebrow">SECURE WORKSPACE</div>
+      <h1>登录控制台</h1>
+      <p>使用管理员创建的账号访问合约安全监控。</p>
+      {error && <div className="notice" role="alert">{error}</div>}
+      <label>邮箱<input type="email" autoComplete="username" required value={loginEmail} onChange={e=>setLoginEmail(e.target.value)}/></label>
+      <label>密码<input type="password" autoComplete="current-password" required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)}/></label>
+      <button className="button primary" type="submit">登录</button>
+    </form>
+  </div>;
+
   const stats = data.stats ?? {};
   const totals = stats.totals ?? {};
 
@@ -167,12 +238,12 @@ export default function Home() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">CS</div><div><strong>ChainSentinel</strong><small>CONTRACT SECURITY</small></div></div>
       <div className="nav-label">工作区</div>
-      <nav>{tabs.map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
+      <nav>{tabs.filter(tab => tab.id !== "users" || auth?.role === "admin").map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
       <div className="sidebar-bottom"><span className="pulse"></span> API 控制台代理已启用<small>服务端 Token，不暴露在浏览器</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">EVM SECURITY OPERATIONS</div><h1>{tabs.find(t => t.id === active)?.label}</h1></div>
-        <div className="top-actions"><span className="live-dot"></span><span>控制台在线</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a></div>
+        <div className="top-actions"><span className="live-dot"></span><span>{auth.email} · {auth.role}</span><button className="button secondary" onClick={() => void load(active)}>刷新数据 ↻</button><a className="button primary" href="/api/v1/exports/contracts.xlsx">导出 Excel ↓</a><button className="button secondary" onClick={() => void logout()}>退出</button></div>
       </header>
       {error && <div className="notice" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
       {loading && <div className="loading-line"></div>}
@@ -218,6 +289,24 @@ export default function Home() {
       {active === "rules" && <div className="content"><div className="toolbar"><div><h2>自定义漏洞规则</h2><p>使用受限 Solidity AST 匹配规则扩展检测，不执行用户上传代码。</p></div></div>
         <div className="panel form-panel"><PanelTitle title="新增 AST 规则" sub="首版支持 member_access 和 function_call"/><form className="form-grid" onSubmit={createRule}><label>规则 ID<input value={ruleId} onChange={e=>setRuleId(e.target.value)} required/></label><label>规则名称<input value={ruleName} onChange={e=>setRuleName(e.target.value)} required/></label><label>匹配对象<select value={ruleBase} onChange={e=>setRuleBase(e.target.value)}><option value="tx">tx</option><option value="block">block</option><option value="msg">msg</option></select></label><label>成员名称<input value={ruleMember} onChange={e=>setRuleMember(e.target.value)}/></label><label>严重程度<select value={ruleSeverity} onChange={e=>setRuleSeverity(e.target.value)}><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="informational">Informational</option></select></label><div className="align-end"><button className="button primary">创建规则</button></div></form></div>
         <div className="panel"><PanelTitle title="规则列表" sub="启用的规则会参与后续扫描"/><table><thead><tr><th>ID</th><th>规则</th><th>类别</th><th>严重程度</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((rule:Json)=><tr key={rule.rule_key}><td className="mono">{rule.rule_key}</td><td>{rule.name}</td><td>{rule.category}</td><td><Status value={rule.severity}/></td><td>v{rule.version}</td><td><Status value={rule.enabled?"enabled":"disabled"}/></td><td><button className="text-button" onClick={()=>void testRule(rule)}>试跑</button><button className="text-button" onClick={()=>void toggleRule(rule)}>{rule.enabled?"停用":"启用"}</button></td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无自定义规则"/>}</div>
+      </div>}
+
+      {active === "users" && auth.role === "admin" && <div className="content">
+        <div className="toolbar"><div><h2>用户与角色</h2><p>管理员可创建账号、调整角色或停用账号。至少保留一个启用的管理员。</p></div></div>
+        <div className="panel form-panel"><PanelTitle title="创建用户" sub="密码至少 12 位；新用户默认分析员角色"/><form className="form-grid" onSubmit={createUser}>
+          <label>邮箱<input type="email" required value={newUserEmail} onChange={e=>setNewUserEmail(e.target.value)}/></label>
+          <label>初始密码<input type="password" minLength={12} required value={newUserPassword} onChange={e=>setNewUserPassword(e.target.value)}/></label>
+          <label>角色<select value={newUserRole} onChange={e=>setNewUserRole(e.target.value)}><option value="analyst">分析员</option><option value="viewer">只读用户</option><option value="admin">管理员</option></select></label>
+          <div className="align-end"><button className="button primary">创建账号</button></div>
+        </form></div>
+        <div className="panel"><PanelTitle title="账号列表" sub="停用账号会立即撤销其现有会话"/>
+          <table><thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
+          {(data.data ?? []).map((user:Json)=><tr key={user.id}>
+            <td>{user.email}</td><td><select value={user.role} onChange={e=>void updateUser(user,{role:e.target.value})}><option value="admin">管理员</option><option value="analyst">分析员</option><option value="viewer">只读用户</option></select></td>
+            <td><Status value={user.is_active?"active":"disabled"}/></td><td>{date(user.last_login_at)}</td><td>{date(user.created_at)}</td>
+            <td><button className="text-button" disabled={user.id===auth.id} onClick={()=>void updateUser(user,{isActive:!user.is_active})}>{user.is_active?"停用":"启用"}</button></td>
+          </tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无用户"/>}
+        </div>
       </div>}
     </main>
   </div>;
