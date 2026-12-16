@@ -40,7 +40,9 @@ Slither 与 Wake 的输出都会转换为统一 Finding 结构，保留规则 ID
 
 Trace 接口不是所有 RPC 节点都开放。发现结果会显式返回 trace 是否可用；trace 不可用时只能确认顶层部署，不能宣称完整发现工厂合约部署。历史任务、游标和部署记录表结构见 `docs/chain-discovery.md`。
 
-历史发现 API 已接入 BullMQ Worker 和 PostgreSQL：`POST /api/v1/discovery/jobs` 创建指定链和区块范围的任务，`GET /api/v1/discovery/jobs/{jobId}` 查询进度。Worker 按区块批次读取、保存部署记录并更新任务自己的 `next_block`，支持失败重试和断点续扫。CI 使用本地模拟 JSON-RPC 完成任务创建、链 ID 校验、部署发现和数据库持久化的端到端验证。\n\n目前尚未实现持续追块、确认数策略、区块哈希校验和链重组回滚；也尚未对真实 RPC 供应商的 trace 接口进行完整覆盖验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
+历史发现 API 已接入 BullMQ Worker 和 PostgreSQL：`POST /api/v1/discovery/jobs` 创建指定链和区块范围的任务，`GET /api/v1/discovery/jobs/{jobId}` 查询进度。Worker 按区块批次读取、保存部署记录并更新任务自己的 `next_block`，支持失败重试和断点续扫。CI 使用本地模拟 JSON-RPC 完成任务创建、链 ID 校验、部署发现和数据库持久化的端到端验证。
+
+目前尚未实现持续追块、确认数策略、区块哈希校验和链重组回滚；也尚未对真实 RPC 供应商的 trace 接口进行完整覆盖验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
 
 ## 漏洞归一化与证据
 
@@ -54,7 +56,11 @@ PostgreSQL 集成测试已覆盖跨引擎去重、证据来源、严重程度选
 
 CI 会对 Ethereum、BNB Smart Chain 和 Base 主网执行只读 JSON-RPC 检查，验证链 ID 和区块高度。这只能证明 RPC 可连接，不代表链监听、合约发现或漏洞扫描已经实现。
 
-## 合约档案、统计与导出\n\n`GET /api/v1/contracts` 提供分页和筛选；`GET /api/v1/contracts/{chainId}/{address}` 返回部署记录、扫描历史和漏洞档案；`GET /api/v1/stats` 返回合约、部署、扫描和漏洞汇总。`GET /api/v1/exports/contracts.xlsx` 生成包含概览、合约档案、部署记录、漏洞记录和扫描历史的多工作表 XLSX。每类明细最多导出 10,000 行，所有文本使用 inline string 写入，不作为 Excel 公式执行。\n\n## 完整链路验证
+## 合约档案、统计与导出
+
+`GET /api/v1/contracts` 提供分页和筛选；`GET /api/v1/contracts/{chainId}/{address}` 返回部署记录、扫描历史和漏洞档案；`GET /api/v1/stats` 返回合约、部署、扫描和漏洞汇总。`GET /api/v1/exports/contracts.xlsx` 生成包含概览、合约档案、部署记录、漏洞记录和扫描历史的多工作表 XLSX。每类明细最多导出 10,000 行，所有文本使用 inline string 写入，不作为 Excel 公式执行。
+
+## 完整链路验证
 
 CI 会启动完整 Docker Compose 环境，提交包含重入与 tx.origin 风险的本地测试合约，等待 Worker 分别执行 Slither 和 Wake，并验证 reentrancy-eth 与 tx-origin 漏洞及引擎证据已经写入 PostgreSQL，最后通过 findings API 读取。另一个端到端测试使用模拟 RPC 执行历史合约发现，并验证合约详情、档案列表、统计接口和 XLSX 导出。所有这些测试均使用本地测试源码或模拟 RPC，不向公开链发送交易，也不对公开合约进行攻击性测试。
 
