@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 BASE_URL = os.getenv("CHAIN_SENTINEL_API_URL", "http://127.0.0.1:3000").rstrip("/")
+API_TOKEN = os.getenv("API_ACCESS_TOKEN", "")
 ADDRESS = "0x00000000000000000000000000000000000000e2"
 SOURCE = """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
@@ -39,7 +40,10 @@ def request(method: str, path: str, body: dict | None = None) -> dict:
         f"{BASE_URL}{path}",
         data=data,
         method=method,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {API_TOKEN}"} if API_TOKEN else {}),
+        },
     )
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
