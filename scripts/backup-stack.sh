@@ -2,27 +2,42 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/deploy/docker-compose.yml"
 cd "$ROOT_DIR"
+COMPOSE_FILE="$ROOT_DIR/deploy/docker-compose.yml"
 BACKUP_ROOT="${BACKUP_DIR:-$ROOT_DIR/backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="$BACKUP_ROOT/chainsentinel-$STAMP"
+APP_SERVICES=(api web worker export-worker fuzz-worker discovery-worker live-monitor source-worker scanner runner wake-runner fuzz-runner mythril-runner)
 
 umask 077
 mkdir -p "$DEST"
 chmod 700 "$BACKUP_ROOT" "$DEST"
 
+# Quiesce writers briefly so PostgreSQL, BullMQ Redis state and export files
+# represent a consistent point-in-time snapshot.
+docker compose -f "$COMPOSE_FILE" stop "${APP_SERVICES[@]}"
+restart_stack() {
+  docker compose -f "$COMPOSE_FILE" up -d >/dev/null 2>&1 || true
+}
+trap restart_stack EXIT
+
 docker compose -f "$COMPOSE_FILE" exec -T postgres sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -Fc --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   > "$DEST/postgres.dump"
 
-docker compose -f "$COMPOSE_FILE" exec -T redis sh -c \
-  'redis-cli SAVE >/dev/null && tar -czf - -C /data .' \
-  > "$DEST/redis-data.tar.gz"
+docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli SAVE >/dev/null
+docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli BGREWRITEAOF >/dev/null || true
+for attempt in $(seq 1 120); do
+  if docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli INFO persistence | tr -d '\r' | grep -q '^aof_rewrite_in_progress:0$'; then
+    break
+  fi
+  sleep 1
+done
+docker compose -f "$COMPOSE_FILE" exec -T redis tar -czf - -C /data . > "$DEST/redis-data.tar.gz"
 
-docker compose -f "$COMPOSE_FILE" exec -T api tar -czf - -C /data/exports . \
-  > "$DEST/exports.tar.gz"
+docker compose -f "$COMPOSE_FILE" run --rm --no-deps -T --entrypoint tar api \
+  -czf - -C /data/exports . > "$DEST/exports.tar.gz"
 
 (
   cd "$DEST"
@@ -32,4 +47,16 @@ docker compose -f "$COMPOSE_FILE" exec -T api tar -czf - -C /data/exports . \
 find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name 'chainsentinel-*' \
   -mtime +"$RETENTION_DAYS" -exec rm -rf -- {} +
 
-printf '%s\n' "$DEST"
+docker compose -f "$COMPOSE_FILE" up -d
+trap - EXIT
+for attempt in $(seq 1 90); do
+  if docker compose -f "$COMPOSE_FILE" exec -T api node -e \
+    "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+    printf '%s\n' "$DEST"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "Backup completed but API did not restart within 180 seconds." >&2
+exit 1
