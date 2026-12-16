@@ -25,9 +25,9 @@ contract TxOriginAuthorization {
 
 def request(method: str, path: str, body: dict | None = None) -> dict:
     data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(
-        f"{BASE_URL}{path}", data=data, method=method,
-        headers={"Content-Type": "application/json"}
+        f"{BASE_URL}{path}", data=data, method=method, headers=headers
     )
     with urllib.request.urlopen(req, timeout=180) as response:
         return json.loads(response.read().decode("utf-8"))
