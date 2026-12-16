@@ -122,14 +122,14 @@ function zip(entries: Array<{ name: string; content: string }>): Buffer {
   return Buffer.concat([...localParts, centralDirectory, end]);
 }
 
-export function buildXlsx(sheets: WorkbookSheet[]): Buffer {
+export function buildXlsx(sheets: WorkbookSheet[], maxDataRowsPerSheet = 10000): Buffer {
   if (sheets.length === 0 || sheets.length > 20) throw new Error("Workbook must contain 1 to 20 sheets");
   const names = new Set<string>();
   for (const sheet of sheets) {
     if (!sheet.name || sheet.name.length > 31 || /[\\/*?:\[\]]/.test(sheet.name) || names.has(sheet.name)) {
       throw new Error(`Invalid or duplicate worksheet name: ${sheet.name}`);
     }
-    if (sheet.rows.length > 10001) throw new Error("Worksheet exceeds the 10,000 data row limit");
+    if (sheet.rows.length > maxDataRowsPerSheet + 1) throw new Error(`Worksheet exceeds the ${maxDataRowsPerSheet.toLocaleString()} data row limit`);
     names.add(sheet.name);
   }
 
