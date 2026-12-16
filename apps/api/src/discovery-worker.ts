@@ -61,7 +61,7 @@ const worker = new Worker<DiscoveryJob>(config.DISCOVERY_QUEUE_NAME, async (job)
     const traceStatus = supported && unsupported ? "partial" : unsupported ? "unsupported" : "supported";
     await client.query(
       `UPDATE discovery_jobs SET next_block=$2,
-       trace_status=CASE WHEN trace_status='partial' OR (trace_status='supported' AND $3='unsupported')
+       trace_status=CASE WHEN trace_status='partial' OR $3='partial' OR (trace_status='supported' AND $3='unsupported')
          OR (trace_status='unsupported' AND $3='supported') THEN 'partial'
          WHEN trace_status='unknown' THEN $3 ELSE trace_status END,
        last_error=NULL,updated_at=NOW(),
