@@ -266,7 +266,7 @@ services:
     environment:
       SUPPORTED_SOLC_VERSION: "0.8.30"
     networks:
-      - scanner-isolated
+      - fuzz-isolated
     read_only: true
     tmpfs:
       - /tmp:size=768m,noexec,nosuid,nodev
@@ -301,6 +301,7 @@ services:
     networks:
       - default
       - scanner-isolated
+      - fuzz-isolated
     depends_on:
       runner:
         condition: service_healthy
@@ -345,6 +346,8 @@ services:
 networks:
   default: {}
   scanner-isolated:
+    internal: true
+  fuzz-isolated:
     internal: true
 
 volumes:
