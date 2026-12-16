@@ -205,9 +205,9 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 生产环境必须配置 `API_ACCESS_TOKEN` 并使用 Bearer Token。另提供数据库用户会话和角色权限；服务级 Token 仍是可直接访问 API 的管理员级运维凭据，必须保密。
 
-## 手动通知发送
+## 通知与内部告警
 
-通知只通过显式 API 调用发送，不会因发现漏洞或扫描完成而自动外发。仅管理员可调用；调用者必须提供接收地址/Chat ID 和消息正文。系统不维护联系人，也不保存通知投递状态。
+外部邮件/Telegram 发送接口仅管理员可显式调用，调用者必须提供接收地址/Chat ID 和消息正文；不会自动向外部项目联系人披露漏洞。另可选择启用内部运维告警：扫描 Worker 只会把达到严重级别阈值的新漏洞发送到部署者通过环境变量配置的内部运维邮箱或 Telegram 群组，默认关闭。内部告警不提供联系人管理、披露审批或通知投递状态跟踪；请勿把受影响项目联系人配置为内部告警收件人。
 
 - `POST /api/v1/notifications/email`：通过 Resend 发送纯文本邮件。配置 `RESEND_API_KEY` 和 `EMAIL_FROM` 后可用，请求体为 `{ "to": "security@example.org", "subject": "Security notice", "text": "..." }`；`to` 也可传最多 10 个地址的数组。
 - `POST /api/v1/notifications/telegram`：通过 Telegram Bot API 发送消息。配置 `TELEGRAM_BOT_TOKEN`，请求体为 `{ "chatId": "123456", "text": "..." }`；也可配置默认 `TELEGRAM_DEFAULT_CHAT_ID` 后省略 `chatId`。
