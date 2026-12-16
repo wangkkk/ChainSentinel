@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 app = FastAPI(title="ChainSentinel Foundry and Echidna Runner", version="0.1.0")
@@ -133,7 +133,9 @@ def _echidna_findings(payload: dict) -> list[dict]:
 def health():
     binaries = {name: shutil.which(name) for name in ("forge", "echidna", "solc")}
     ready = all(binaries.values())
-    return {"status": "ok" if ready else "degraded", "service": "fuzz-runner",
+    if not ready:
+        raise HTTPException(status_code=503, detail={"service":"fuzz-runner","binaries":binaries})
+    return {"status": "ok", "service": "fuzz-runner",
             "supported_solc": SUPPORTED_SOLC, "binaries": binaries}
 
 
@@ -148,6 +150,8 @@ def run_fuzz(request: FuzzRequest):
 
     with tempfile.TemporaryDirectory(prefix="chainsentinel-fuzz-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
+        (root / "src").mkdir(parents=True,exist_ok=True)
+        (root / "test").mkdir(parents=True,exist_ok=True)
         for item in request.files:
             target = (root / item.path).resolve()
             if not target.is_relative_to(root):
