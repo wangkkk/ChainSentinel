@@ -1131,7 +1131,7 @@ app.post("/api/v1/fuzz-tasks",async (request,reply)=>{
   const parsed=fuzzTaskRequest.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({error:"invalid_fuzz_task",details:parsed.error.flatten()});
   const actor=request.authUser;
-  const requestedBy=actor && actor.id!=="service-token" ? actor.id : null;
+  const requestedBy=actor && actor.id!=="service-token" && actor.id!=="development" ? actor.id : null;
   const active=await db.query(
     "SELECT COUNT(*)::int AS count FROM fuzz_tasks WHERE status IN ('queued','running') AND (($1::uuid IS NULL AND requested_by IS NULL) OR requested_by=$1)",
     [requestedBy]
