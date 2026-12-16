@@ -53,7 +53,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - 手动提交 Solidity 源码并通过 BullMQ 执行扫描。
 - Slither 0.11.6 与 Wake 5.0.0 双引擎静态分析；可选 Mythril 0.24.8 深度符号执行（deep profile）。
 - Slither 检测基准集覆盖 9 类漏洞并包含 safe baseline。
-- 声明式 AST 自定义规则，支持成员访问和函数调用匹配，可在扫描前试跑并保存历史。
+- 声明式 AST 自定义规则，支持成员访问、函数调用、函数可见性和 modifier 使用四种匹配器，可在扫描前试跑并保存历史。
 - 漏洞标准化、跨引擎指纹去重、证据和原始结果持久化。
 - Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务和持续区块监控。
 - 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。
