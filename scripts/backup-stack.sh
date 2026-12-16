@@ -8,7 +8,7 @@ BACKUP_ROOT="${BACKUP_DIR:-$ROOT_DIR/backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST="$BACKUP_ROOT/chainsentinel-$STAMP"
-APP_SERVICES=(api web worker export-worker fuzz-worker discovery-worker live-monitor source-worker scanner runner wake-runner fuzz-runner mythril-runner)
+APP_SERVICES=(api web worker export-worker fuzz-worker discovery-worker live-monitor source-worker scanner runner wake-runner fuzz-runner)
 
 umask 077
 mkdir -p "$DEST"
