@@ -33,7 +33,7 @@
 | 邮件通知 | 已实现，待 CI 验证 | Resend API 纯文本发送；仅管理员显式调用并提供收件人和内容；CI 使用 Mock，不发真实邮件 |
 | Telegram 通知 | 已实现，待 CI 验证 | Telegram Bot API 发送；仅管理员显式调用并提供 Chat ID 和内容；CI 使用 Mock，不发真实消息 |
 | 异步大型 Excel 导出 | 已实现，待 CI 验证 | BullMQ Export Worker、持久化任务、按用户授权下载、24 小时过期和共享卷文件清理；每工作表默认最多 100,000 行 |
-| Foundry / Echidna 深度模糊测试 | 未实现 | 需要安全属性 Harness、隔离 Runner 和资源限制 |
+| Foundry / Echidna 深度模糊测试 | 已实现，待 CI 验证 | 异步任务、Foundry 单元测试与 Echidna 属性测试、独立容器、FFI 禁用、无外网、CPU/内存/进程/时间限制；当前使用本地模拟而非主网 Fork |
 | 生产环境部署与灾备验证 | 未完成 | 需要 Oracle Cloud 部署配置、长期运行、备份恢复、监控告警和负载测试 |
 | 登录防爆破 | 已编码，待 CI 验证 | PostgreSQL 持久化；邮箱和来源 IP 双维度失败次数限制，默认 15 分钟邮箱 10 次、IP 40 次 |
 
