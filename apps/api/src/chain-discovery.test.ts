@@ -112,3 +112,25 @@ test("RPC client can fall back when one endpoint does not support trace methods"
   });
   assert.deepEqual(await client.call("trace_block",["0x1"]),[]);
 });
+
+test("RPC client remembers method support per provider but still uses it for other methods", async () => {
+  let noTraceCalls = 0;
+  let traceCalls = 0;
+  const client = new RpcClient(["https://no-trace.example", "https://trace.example"], async (url, init) => {
+    const body = JSON.parse(String(init?.body)) as { method: string };
+    if (String(url).includes("no-trace")) {
+      if (body.method === "trace_block") {
+        noTraceCalls++;
+        return new Response(JSON.stringify({jsonrpc:"2.0",id:1,error:{code:-32601,message:"Method not found"}}),{status:200});
+      }
+      return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result:"0x1"}),{status:200});
+    }
+    traceCalls++;
+    return new Response(JSON.stringify({jsonrpc:"2.0",id:1,result:[]}),{status:200});
+  });
+  assert.deepEqual(await client.call("trace_block",["0x1"]),[]);
+  assert.deepEqual(await client.call("trace_block",["0x2"]),[]);
+  assert.equal(await client.call("eth_blockNumber",[]),"0x1");
+  assert.equal(noTraceCalls,1);
+  assert.equal(traceCalls,2);
+});
