@@ -108,6 +108,9 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    mem_limit: 2g
+    cpus: 1.0
+    pids_limit: 64
     restart: unless-stopped
   discovery-worker:
     image: node:22-alpine
