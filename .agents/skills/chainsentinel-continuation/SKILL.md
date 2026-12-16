@@ -35,7 +35,7 @@ Do not implement those excluded areas unless the owner later changes the instruc
 - Web console: Next.js.
 - Database migrations live in `database/migrations`; migration files are applied in lexicographic order by `apps/api/src/database.ts`.
 - CI workflow: `.github/workflows/ci.yml`; Docker Compose E2E scripts live under `scripts/`.
-- Multi-user authentication, RBAC, account lifecycle, session cookies, audit logs, and admin bootstrap are implemented. A PostgreSQL-backed login failure limiter is being added; inspect current code and CI before assuming its state.
+- Multi-user authentication, RBAC, account lifecycle, session cookies, audit logs, and admin bootstrap are implemented. PostgreSQL-backed login brute-force protection, TOTP MFA (including reauthentication for password changes and MFA disable), and configurable email verification are implemented; inspect current code and latest CI before assuming verification is complete.
 - The API service-level Bearer token is an admin-equivalent operational credential. It must never be injected into the Web container or exposed to browsers.
 - Scanner runners must remain isolated and resource-limited. Do not mount the Docker socket into an analysis runner.
 
