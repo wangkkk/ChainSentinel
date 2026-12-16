@@ -6,6 +6,9 @@ const schema = z.object({
   API_HOST: z.string().default("0.0.0.0"),
   API_PORT: z.coerce.number().int().positive().default(3000),
   API_ACCESS_TOKEN: z.string().default(""),
+  BOOTSTRAP_ADMIN_EMAIL: z.string().default(""),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().default(""),
+  AUTH_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
   DATABASE_URL: z.string().url().default("postgresql://chainsentinel:change-me@127.0.0.1:5432/chainsentinel"),
   REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
   SCANNER_URL: z.string().url().default("http://127.0.0.1:8000"),
@@ -30,6 +33,15 @@ const schema = z.object({
 });
 
 export const config = schema.superRefine((value, context) => {
+  if ((value.BOOTSTRAP_ADMIN_EMAIL === "") !== (value.BOOTSTRAP_ADMIN_PASSWORD === "")) {
+    context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_PASSWORD"], message: "Bootstrap admin email and password must be configured together" });
+  }
+  if (value.BOOTSTRAP_ADMIN_EMAIL && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.BOOTSTRAP_ADMIN_EMAIL)) {
+    context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_EMAIL"], message: "Bootstrap admin email is invalid" });
+  }
+  if (value.NODE_ENV === "production" && value.BOOTSTRAP_ADMIN_PASSWORD && value.BOOTSTRAP_ADMIN_PASSWORD.length < 16) {
+    context.addIssue({ code: "custom", path: ["BOOTSTRAP_ADMIN_PASSWORD"], message: "Bootstrap admin password must contain at least 16 characters" });
+  }
   if (value.NODE_ENV === "production" && value.API_ACCESS_TOKEN.length < 32) {
     context.addIssue({ code: "custom", path: ["API_ACCESS_TOKEN"], message: "API_ACCESS_TOKEN must contain at least 32 characters in production" });
   }
