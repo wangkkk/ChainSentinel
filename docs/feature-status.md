@@ -2,25 +2,28 @@
 
 Last updated: 2026-12-16
 
-This is the implementation ledger. A feature is complete only after code and basic verification exist.
+This is the implementation ledger. "Initial" means code exists but has not yet passed end-to-end verification. A feature is complete only after implementation and verification.
 
 | Area | Status | Notes |
 |---|---|---|
 | Private repository and develop workflow | Complete | Private repo; work is on develop |
 | Monorepo foundation | Complete | pnpm workspace and shared package |
-| Fastify API | Initial | Health, chain catalogue, scan enqueue |
-| Redis / BullMQ producer | Initial | Producer configured; consumer pending |
-| PostgreSQL schema | Initial | Bootstrap SQL; migrations/data layer pending |
-| Python scanner service | Initial | Health and engine availability endpoints |
-| Slither execution | Planned | Not executed |
-| Aderyn execution | Planned | Not executed |
-| Finding normalization/deduplication | Planned | Shared types only |
+| Fastify API | Initial | Health, chain catalogue, source-bundle submission, task status query |
+| PostgreSQL access | Initial | Connection pool, startup migration runner, transactional task creation |
+| Database migrations | Initial | Baseline plus versioned SQL migration; rollback tooling pending |
+| Redis / BullMQ producer | Initial | UUID task IDs and retry/backoff defaults |
+| BullMQ worker | Initial | Loads persisted source version, calls scanner, records task state |
+| Source bundle ingestion | Initial | Bounded JSON source files stored in contract_versions |
+| Python scanner service | Initial | Request validation and engine inventory; no engine execution |
+| Slither execution | Planned | Requires isolated runner |
+| Aderyn execution | Planned | Requires isolated runner |
+| Finding normalization/deduplication | Planned | Shared types only; not persisted |
 | Chain listeners | Planned | Ethereum, BNB Chain, Base |
 | Explorer source acquisition | Planned | API keys/rate limits to be handled |
-| Contract/version tracking | Initial | Tables defined; ingestion pending |
+| Contract/version tracking | Initial | Manual source versions stored; automated ingestion pending |
 | Next.js dashboard | Planned | Not started |
 | Email / Telegram disclosure | Planned | Human approval; disabled by default |
-| Automated tests and CI | Planned | Add alongside working features |
+| Automated tests and CI | Planned | Add and run against the working pipeline |
 
 ## Milestones
 
@@ -32,12 +35,13 @@ This is the implementation ledger. A feature is complete only after code and bas
 - [ ] Verify full build and container startup
 
 ### M1 — Working scan pipeline
-- [ ] PostgreSQL access layer and versioned migrations
-- [ ] BullMQ worker and task state transitions
-- [ ] Source bundle input/storage model
+- [x] PostgreSQL access layer and initial versioned migration runner
+- [x] BullMQ worker and task state transitions
+- [x] Source bundle input/storage model
 - [ ] Isolated Slither adapter
 - [ ] Isolated Aderyn adapter
 - [ ] Finding normalization and deduplication
+- [ ] End-to-end and failure-recovery tests
 
 ### M2 — Chain discovery
 - [ ] viem listeners for the three EVM chains
@@ -50,4 +54,4 @@ This is the implementation ledger. A feature is complete only after code and bas
 - [ ] Contact verification and audit trail
 - [ ] Optional email/Telegram delivery with human approval
 
-Update this table whenever a feature changes state.
+The checked M1 items indicate that the implementation has been added; they do not imply that runtime verification has passed. Update this table whenever a feature changes state.
