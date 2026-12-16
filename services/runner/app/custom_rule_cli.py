@@ -59,8 +59,19 @@ def called_name(expression) -> str | None:
     return str(called).split(".")[-1].split("(")[0].strip()
 
 
-def matches(expression, rule: dict, node=None) -> bool:
+def matches(expression, rule: dict, node=None, function=None) -> bool:
     match = rule["match"]
+    if match["type"] == "function_visibility":
+        return function is not None and getattr(function, "visibility", None) == match["visibility"]
+    if match["type"] == "modifier_usage":
+        if function is None:
+            return False
+        for invocation in getattr(function, "modifiers", []) or []:
+            modifier = getattr(invocation, "modifier", None)
+            name = getattr(modifier, "name", None) or getattr(invocation, "name", None)
+            if name is not None and str(name) == match["name"]:
+                return True
+        return False
     if match["type"] == "member_access":
         for item in walk_expression(expression):
             if type(item).__name__ != "MemberAccess":
@@ -139,11 +150,31 @@ def run(project_root: Path, rules: list[dict]) -> list[dict]:
         for contract in contracts:
             functions = getattr(contract, "functions_declared", None) or contract.functions
             for function in functions:
+                for rule in normalized_rules:
+                    if rule["match"]["type"] not in {"function_visibility", "modifier_usage"}:
+                        continue
+                    if not matches(None, rule, function=function):
+                        continue
+                    file_path, line, end_line = source_location(function, project_root)
+                    key = (rule["id"], contract.name, function.name, file_path, line)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    findings.append({
+                        "engine": "custom-rules", "ruleId": rule["id"], "category": rule["category"],
+                        "title": rule["name"], "description": rule["description"],
+                        "severity": rule["severity"], "confidence": rule["confidence"],
+                        "file": file_path, "line": line, "endLine": end_line,
+                        "evidence": f"{function.visibility} function {contract.name}.{function.name}",
+                        "raw": {"contract": contract.name, "function": function.name, "match": rule["match"]}
+                    })
                 for node in function.nodes:
                     expression = getattr(node, "expression", None)
                     if expression is None and not getattr(node, "irs", None):
                         continue
                     for rule in normalized_rules:
+                        if rule["match"]["type"] in {"function_visibility", "modifier_usage"}:
+                            continue
                         if not matches(expression, rule, node):
                             continue
                         file_path, line, end_line = source_location(node, project_root)
