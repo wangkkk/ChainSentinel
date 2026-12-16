@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules" | "users";
+type Tab = "overview" | "contracts" | "findings" | "scans" | "discovery" | "rules" | "users" | "account" | "audit";
 type Json = Record<string, any>;
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "overview", label: "总览", icon: "◫" },
@@ -11,7 +11,9 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "scans", label: "扫描任务", icon: "⌁" },
   { id: "discovery", label: "链上发现", icon: "⌖" },
   { id: "rules", label: "自定义规则", icon: "⚙" },
-  { id: "users", label: "用户管理", icon: "♙" }
+  { id: "users", label: "用户管理", icon: "♙" },
+  { id: "audit", label: "审计日志", icon: "≡" },
+  { id: "account", label: "账号安全", icon: "⌑" }
 ];
 
 async function api(path: string, init?: RequestInit): Promise<Json> {
@@ -70,6 +72,8 @@ export default function Home() {
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState("analyst");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
 
   const load = useCallback(async (tab: Tab) => {
     setLoading(true); setError("");
@@ -91,6 +95,8 @@ export default function Home() {
         result = await api("/api/v1/discovery/jobs?page=1&pageSize=100");
       } else if (tab === "users") {
         result = await api("/api/v1/users");
+      } else if (tab === "audit") {
+        result = await api("/api/v1/audit-logs?page=1&pageSize=100");
       } else {
         result = await api("/api/v1/custom-rules");
       }
@@ -128,6 +134,17 @@ export default function Home() {
   async function logout() {
     try { await api("/api/v1/auth/logout", { method: "POST", body: "{}" }); }
     finally { setAuth({ authenticated: false }); setData({}); setActive("overview"); }
+  }
+
+  async function changePassword(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await api("/api/v1/auth/password", { method: "POST", body: JSON.stringify({
+        currentPassword, newPassword: nextPassword
+      })});
+      setCurrentPassword(""); setNextPassword("");
+      setError("密码已更新，其他登录会话已撤销。");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
   async function createUser(event: React.FormEvent) {
@@ -238,7 +255,7 @@ export default function Home() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">CS</div><div><strong>ChainSentinel</strong><small>CONTRACT SECURITY</small></div></div>
       <div className="nav-label">工作区</div>
-      <nav>{tabs.filter(tab => tab.id !== "users" || auth?.role === "admin").map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
+      <nav>{tabs.filter(tab => !["users","audit"].includes(tab.id) || auth?.role === "admin").map(tab => <button key={tab.id} className={active === tab.id ? "nav-item active" : "nav-item"} onClick={() => setActive(tab.id)}><span>{tab.icon}</span>{tab.label}</button>)}</nav>
       <div className="sidebar-bottom"><span className="pulse"></span> API 控制台代理已启用<small>服务端 Token，不暴露在浏览器</small></div>
     </aside>
     <main className="main">
@@ -302,10 +319,28 @@ export default function Home() {
         <div className="panel"><PanelTitle title="账号列表" sub="停用账号会立即撤销其现有会话"/>
           <table><thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
           {(data.data ?? []).map((user:Json)=><tr key={user.id}>
-            <td>{user.email}</td><td><select value={user.role} onChange={e=>void updateUser(user,{role:e.target.value})}><option value="admin">管理员</option><option value="analyst">分析员</option><option value="viewer">只读用户</option></select></td>
+            <td>{user.email}</td><td><select disabled={user.id===auth.id} value={user.role} onChange={e=>void updateUser(user,{role:e.target.value})}><option value="admin">管理员</option><option value="analyst">分析员</option><option value="viewer">只读用户</option></select></td>
             <td><Status value={user.is_active?"active":"disabled"}/></td><td>{date(user.last_login_at)}</td><td>{date(user.created_at)}</td>
             <td><button className="text-button" disabled={user.id===auth.id} onClick={()=>void updateUser(user,{isActive:!user.is_active})}>{user.is_active?"停用":"启用"}</button></td>
           </tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无用户"/>}
+        </div>
+      </div>}
+
+      {active === "audit" && auth.role === "admin" && <div className="content">
+        <div className="toolbar"><div><h2>操作审计</h2><p>记录登录、账号管理和安全相关操作。</p></div></div>
+        <div className="panel"><table><thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>对象</th><th>详情</th></tr></thead><tbody>
+          {(data.data ?? []).map((entry:Json)=><tr key={entry.id}><td>{date(entry.created_at)}</td><td>{entry.actor_email ?? entry.actor_label}</td><td className="mono">{entry.action}</td><td>{entry.target_type ?? "—"} {entry.target_id ?? ""}</td><td className="mono">{JSON.stringify(entry.details ?? {})}</td></tr>)}
+        </tbody></table>{!data.data?.length&&<Empty text="暂无审计记录"/>}</div>
+      </div>}
+
+      {active === "account" && <div className="content">
+        <div className="toolbar"><div><h2>账号安全</h2><p>当前账号：{auth.email}（{auth.role}）</p></div></div>
+        <div className="panel form-panel"><PanelTitle title="修改密码" sub="密码至少 12 位；修改后其他设备的登录会话将失效"/>
+          <form className="form-grid" onSubmit={changePassword}>
+            <label>当前密码<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
+            <label>新密码<input type="password" autoComplete="new-password" minLength={12} required value={nextPassword} onChange={e=>setNextPassword(e.target.value)}/></label>
+            <div className="align-end"><button className="button primary">更新密码</button></div>
+          </form>
         </div>
       </div>}
     </main>
