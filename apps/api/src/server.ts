@@ -18,7 +18,7 @@ registerApiAuthentication(app, config.API_ACCESS_TOKEN, async (tokenHash) => {
   );
   if (!result.rowCount) return null;
   return { id: result.rows[0].id, email: result.rows[0].email, role: result.rows[0].role, sessionId: result.rows[0].session_id };
-});
+}, config.NODE_ENV === "production" || Boolean(config.BOOTSTRAP_ADMIN_EMAIL));
 
 
 const loginRequest = z.object({
