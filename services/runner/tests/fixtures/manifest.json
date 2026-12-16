@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "engine": "slither",
+  "solidityVersion": "0.8.30",
+  "fixtures": [
+    {
+      "id": "reentrancy-eth",
+      "fixture": "reentrancy.sol",
+      "expectedRules": [
+        "reentrancy-eth"
+      ],
+      "expectedSeverity": "high"
+    },
+    {
+      "id": "tx-origin",
+      "fixture": "tx_origin.sol",
+      "expectedRules": [
+        "tx-origin"
+      ],
+      "expectedSeverity": "medium"
+    },
+    {
+      "id": "unprotected-selfdestruct",
+      "fixture": "unprotected_selfdestruct.sol",
+      "expectedRules": [
+        "suicidal"
+      ],
+      "expectedSeverity": "high"
+    },
+    {
+      "id": "unchecked-lowlevel",
+      "fixture": "unchecked_lowlevel.sol",
+      "expectedRules": [
+        "unchecked-lowlevel"
+      ],
+      "expectedSeverity": "medium"
+    },
+    {
+      "id": "controlled-delegatecall",
+      "fixture": "controlled_delegatecall.sol",
+      "expectedRules": [
+        "controlled-delegatecall"
+      ],
+      "expectedSeverity": "high"
+    },
+    {
+      "id": "timestamp-dependence",
+      "fixture": "timestamp_dependence.sol",
+      "expectedRules": [
+        "timestamp"
+      ],
+      "expectedSeverity": "low"
+    },
+    {
+      "id": "weak-prng",
+      "fixture": "weak_prng.sol",
+      "expectedRules": [
+        "weak-prng"
+      ],
+      "expectedSeverity": "high"
+    },
+    {
+      "id": "uninitialized-state",
+      "fixture": "uninitialized_state.sol",
+      "expectedRules": [
+        "uninitialized-state"
+      ],
+      "expectedSeverity": "high"
+    },
+    {
+      "id": "locked-ether",
+      "fixture": "locked_ether.sol",
+      "expectedRules": [
+        "locked-ether"
+      ],
+      "expectedSeverity": "medium"
+    },
+    {
+      "id": "safe-baseline",
+      "fixture": "safe_baseline.sol",
+      "expectedRules": [],
+      "forbiddenRules": [
+        "reentrancy-eth",
+        "suicidal",
+        "tx-origin"
+      ]
+    }
+  ]
+}

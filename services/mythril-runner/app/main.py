@@ -221,5 +221,12 @@ def run(request: RunRequest):
         if len(completed.stdout.encode("utf-8")) > MAX_OUTPUT_BYTES:
             return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": "Mythril output exceeded the size limit."}
-        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "completed",
-                "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}
+        result = {"engine": "mythril", "version": ENGINE_VERSION, "status": "completed",
+                  "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}
+        if os.getenv("MYTHRIL_DEBUG_OUTPUT") == "true":
+            result["debug"] = {
+                "returncode": completed.returncode,
+                "stdout": completed.stdout[:8000],
+                "stderr": completed.stderr[:4000]
+            }
+        return result

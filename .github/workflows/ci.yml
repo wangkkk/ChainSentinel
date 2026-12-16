@@ -52,14 +52,14 @@ jobs:
         working-directory: services/runner
         run: python -m pytest -q
       - name: Validate Python syntax
-        run: python -m compileall -q services/scanner/app services/runner/app services/wake-runner/app
+        run: python -m compileall -q services/scanner/app services/runner/app services/wake-runner/app services/mythril-runner/app
       - name: Build isolated Wake runner image
         run: docker build -t chainsentinel-wake-runner:test services/wake-runner
       - name: Build isolated Mythril runner image and run its tests
         run: |
           docker build -t chainsentinel-mythril-runner:test services/mythril-runner
           docker run --rm --read-only --tmpfs /tmp:size=512m --tmpfs /home/mythril/.mythril:size=32m --memory 4g --cpus 1 \
-            -e MYTHRIL_TIMEOUT_SECONDS=60 chainsentinel-mythril-runner:test \
+            -e MYTHRIL_TIMEOUT_SECONDS=60 -e MYTHRIL_DEBUG_OUTPUT=true chainsentinel-mythril-runner:test \
             python /app/runner_integration_check.py
       - name: Run real Wake detector integration smoke test
         run: |
@@ -78,6 +78,8 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --memory 2g --cpus 1 --pids-limit 128 \
             -v "$PWD/services/runner/runner_integration_check.py:/opt/smoke_test.py:ro" \
+            -v "$PWD/services/runner/tests/fixtures:/opt/fixtures:ro" \
+            -e BENCHMARK_FIXTURES_DIR=/opt/fixtures \
             --entrypoint python chainsentinel-runner:test /opt/smoke_test.py
       - name: Validate Docker Compose configuration
         run: |

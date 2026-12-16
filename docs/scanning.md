@@ -44,6 +44,10 @@ Trace 接口不是所有 RPC 节点都开放。发现结果会显式返回 trace
 
 实时监控已实现独立进程、确认数、安全游标、区块哈希校验和链重组回退，并通过模拟 RPC 端到端测试。真实 RPC 供应商的 trace 接口仍需逐个验证。历史任务按区块顺序处理，默认相邻区块间等待 100ms。
 
+## 检测基准库
+
+`services/runner/tests/fixtures/manifest.json` 维护固定版本 Slither 的真实检测基准，包含重入、tx.origin、未授权 selfdestruct、未检查低级调用、任意 delegatecall、时间戳依赖、弱随机数、未初始化状态变量、锁定资产和 safe baseline。CI 会在隔离 Runner 容器中逐个编译并检查 detector ID 和严重程度。只有通过这组真实样例验证的规则才标记为已验证。该基准集不构成完整审计证明。
+
 ## Mythril 深度分析\n\n- API 请求可设置 `analysisProfile` 为 `standard` 或 `deep`，默认 `standard`。\n- `standard` 运行 Slither 和 Wake。\n- `deep` 在标准引擎之外追加 Mythril；需要设置 `MYTHRIL_RUNNER_URL` 并使用 `docker compose --profile mythril up -d` 启动可选容器。\n- 当前 Mythril 0.24.8 只使用 Solidity 0.8.30。其他版本会跳过，不能把跳过当成深度扫描完成。\n- Mythril 只分析已提交源码，不会对公开链发送交易。\n\n## 漏洞归一化与证据
 
 引擎 Finding 在写入数据库前转换为共享结构。漏洞类别根据规则 ID 和描述初步推断；引擎规则 ID 保留在证据中。SHA-256 指纹使用链、合约地址、源码包哈希、标准漏洞类别、规范化文件路径和源码行号计算。

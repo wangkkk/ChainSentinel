@@ -1,69 +1,52 @@
-"""在真实 Runner 容器中执行 Slither 的集成冒烟测试。"""
+"""在真实 Slither Runner 容器中执行漏洞检测基准集。"""
 
+import json
+import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, "/app")
 
 from app.main import RunRequest, run_slither
 
 ADDRESS = "0x0000000000000000000000000000000000000001"
+FIXTURES_DIR = Path(os.getenv("BENCHMARK_FIXTURES_DIR", "/opt/fixtures"))
+manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text(encoding="utf-8"))
+summary = []
 
-
-def scan(files: list[dict]) -> dict:
-    request = RunRequest(
+for fixture in manifest["fixtures"]:
+    source_path = FIXTURES_DIR / fixture["fixture"]
+    source = source_path.read_text(encoding="utf-8")
+    result = run_slither(RunRequest(
         chain="base",
         address=ADDRESS,
-        compiler_version="0.8.30",
-        files=files,
-    )
-    return run_slither(request)
-
-
-vulnerable_source = """// SPDX-License-Identifier: MIT
-pragma solidity 0.8.30;
-
-contract ReentrancyExample {
-    mapping(address => uint256) public userBalance;
-
-    function deposit() external payable {
-        userBalance[msg.sender] += msg.value;
+        compiler_version=manifest["solidityVersion"],
+        files=[{"path": fixture["fixture"], "content": source}],
+    ))
+    assert result["status"] == "completed", {"fixture": fixture["id"], "result": result}
+    engine_results = result.get("engines", [])
+    assert engine_results and engine_results[0]["status"] == "completed", {
+        "fixture": fixture["id"], "result": result
     }
+    findings = engine_results[0].get("findings", [])
+    by_rule = {item["ruleId"]: item for item in findings}
+    for rule_id in fixture.get("expectedRules", []):
+        assert rule_id in by_rule, {
+            "fixture": fixture["id"], "expected_rule": rule_id, "actual_rules": sorted(by_rule)
+        }
+        expected_severity = fixture.get("expectedSeverity")
+        if expected_severity:
+            assert by_rule[rule_id]["severity"] == expected_severity, {
+                "fixture": fixture["id"], "rule": rule_id,
+                "expected_severity": expected_severity,
+                "actual_severity": by_rule[rule_id]["severity"]
+            }
+    for rule_id in fixture.get("forbiddenRules", []):
+        assert rule_id not in by_rule, {
+            "fixture": fixture["id"], "forbidden_rule": rule_id, "actual_rules": sorted(by_rule)
+        }
+    summary.append({"fixture": fixture["id"], "rules": sorted(by_rule)})
 
-    function withdrawBalance() external {
-        uint256 balance = userBalance[msg.sender];
-        (bool success,) = msg.sender.call{value: balance}("");
-        require(success, "transfer failed");
-        userBalance[msg.sender] = 0;
-    }
-}"""
-
-safe_source = """// SPDX-License-Identifier: MIT
-pragma solidity 0.8.30;
-
-contract SimpleCounter {
-    uint256 public value;
-
-    function increment() external {
-        value += 1;
-    }
-}
-"""
-
-vulnerable_result = scan([
-    {"path": "src/Helper.sol", "content": "pragma solidity 0.8.30; contract Helper {}"},
-    {"path": "src/Smoke.sol", "content": vulnerable_source},
-])
-assert vulnerable_result["status"] == "completed", vulnerable_result
-vulnerable_engine = vulnerable_result["engines"][0]
-assert vulnerable_engine["status"] == "completed", vulnerable_result
-vulnerable_rules = {item["ruleId"] for item in vulnerable_engine["findings"]}
-assert "reentrancy-eth" in vulnerable_rules, vulnerable_result
-
-safe_result = scan([{"path": "src/Safe.sol", "content": safe_source}])
-assert safe_result["status"] == "completed", safe_result
-safe_engine = safe_result["engines"][0]
-assert safe_engine["status"] == "completed", safe_result
-safe_rules = {item["ruleId"] for item in safe_engine["findings"]}
-assert "reentrancy-eth" not in safe_rules, safe_result
-
-print("Runner integration smoke test passed: reentrancy detected; clean sample has no reentrancy-eth finding.")
+print("Slither benchmark passed:")
+for item in summary:
+    print(f"- {item['fixture']}: {', '.join(item['rules']) or 'no findings'}")

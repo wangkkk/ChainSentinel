@@ -22,6 +22,7 @@
 
 ### 新增
 
+- Slither 漏洞检测基准集，覆盖 9 类常见漏洞并包含 safe baseline；CI 在真实 Runner 容器中验证 detector ID 和严重程度。
 - Mythril 0.24.8 独立 Runner，使用 Python 3.10 和 solc 0.8.30；新增 `standard` / `deep` 分析配置，深度分析可选追加 Mythril，默认不启动以控制资源开销。
 
 ### 验证
