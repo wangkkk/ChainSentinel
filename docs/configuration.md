@@ -45,7 +45,7 @@
 
 Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。Web 管理后台通过 HttpOnly 用户会话 Cookie 和服务端代理调用 API；服务级 Token 不注入 Web 容器，也不会暴露给浏览器。默认地址为 `http://localhost:3001`。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
-Slither 和自定义规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.30；Wake、Mythril 与 Foundry/Echidna Runner 当前仍固定使用 0.8.30。不会用错误版本强行编译。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置一个或多个 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
+Slither 和自定义规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；Wake、Mythril 与 Foundry/Echidna Runner 当前仍固定使用 0.8.30。不会用错误版本强行编译。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置一个或多个 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
 - `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
 - Mythril 默认不启动。配置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012` 后，使用 `docker compose --profile mythril up -d` 启动可选服务。Mythril Runner 的内存上限为 4 GiB，资源不足时不要与高并发扫描同时运行。
