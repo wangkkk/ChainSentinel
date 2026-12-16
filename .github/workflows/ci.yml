@@ -101,6 +101,9 @@ jobs:
         run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
       - name: Verify multi-user authentication and role permissions
         run: node scripts/auth-e2e.mjs
+      - name: Test isolated fuzz runner input validation
+        run: docker compose -f deploy/docker-compose.yml exec -T fuzz-runner pytest -q /app/tests
+
       - name: Verify isolated Foundry and Echidna fuzz pipeline
         run: node scripts/fuzz-e2e.mjs
 
