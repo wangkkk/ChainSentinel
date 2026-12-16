@@ -168,4 +168,16 @@ const limited = await request(apiBase, "/api/v1/auth/login", {
 await expectStatus(limited, 429, "Block repeated login attempts");
 assert(Number(limited.headers.get("retry-after")) >= 60, "Rate limit must include a Retry-After header");
 
+await expectStatus(await request(apiBase, "/api/v1/notifications/email", {
+  method: "POST", cookie: adminCookie,
+  body: { to: "security@example.test", subject: "CI notification test", text: "This must not be sent because no provider is configured." }
+}), 503, "Report missing email provider configuration");
+await expectStatus(await request(apiBase, "/api/v1/notifications/telegram", {
+  method: "POST", cookie: adminCookie, body: { chatId: "ci-chat", text: "No real message should be sent." }
+}), 503, "Report missing Telegram provider configuration");
+await expectStatus(await request(apiBase, "/api/v1/notifications/email", {
+  method: "POST", cookie: analystCookie,
+  body: { to: "security@example.test", subject: "Unauthorized", text: "No send." }
+}), 403, "Restrict outbound notifications to administrators");
+
 console.log("Authentication E2E passed: login, RBAC, account lifecycle, password rotation, audit log, proxy and brute-force protection.");
