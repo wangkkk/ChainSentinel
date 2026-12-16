@@ -76,5 +76,5 @@ export function hashRecoveryCode(userId: string, code: string): string {
   return createHash("sha256").update(`${userId}:${code.trim().toUpperCase()}`).digest("hex");
 }
 export function generateRecoveryCodes(count = 10): string[] {
-  return Array.from({length:count},() => randomBytes(5).toString("hex").toUpperCase());
+  return Array.from({length:count},() => randomBytes(10).toString("hex").toUpperCase());
 }
