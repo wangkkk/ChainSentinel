@@ -178,14 +178,14 @@ def run(request: RunRequest):
 
         entrypoint = choose_entrypoint(request.files, request.contract_name)
         target = (root / entrypoint.path).resolve()
-        target_argument = f"{target}:{request.contract_name}" if request.contract_name else str(target)
+        # Mythril 0.24.x resolves Solidity source paths through solc import callbacks.\n    # A relative path from the isolated workspace avoids treating the absolute\n    # temporary path as an unresolved import URL.\n    target_argument = f"{entrypoint.path}:{request.contract_name}" if request.contract_name else entrypoint.path
         command = [
             "myth", "analyze", target_argument,
             "--execution-timeout", str(TIMEOUT_SECONDS),
             "--max-depth", "22",
             "--transaction-count", "2",
             "--no-onchain-data",
-            "--solc-args", f"--allow-paths {root} --base-path {root}",
+            "--solc-args", f"--allow-paths {root} --base-path .",
             "-o", "json"
         ]
         try:
