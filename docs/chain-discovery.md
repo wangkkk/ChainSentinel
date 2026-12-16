@@ -1,31 +1,29 @@
 # 链上合约发现
 
-## 当前实现范围
+## 单区块发现核心
 
-`apps/api/src/chain-discovery.ts` 提供单区块发现模块：
+`apps/api/src/chain-discovery.ts` 通过 JSON-RPC 识别顶层 CREATE、Parity trace 和 Geth callTracer 中的内部 CREATE/CREATE2，并使用 `eth_getCode` 过滤没有运行时代码的地址。trace 不可用时显式报告降级状态。
 
-- 通过 `eth_getBlockByNumber` 获取区块及交易。
-- 对顶层创建交易（`to = null`）查询 receipt，读取 `contractAddress`。
-- 优先使用 Parity 风格的 `trace_block` 查找内部 CREATE/CREATE2。
-- trace 方法不存在时，回退到 Geth 风格的 `debug_traceBlockByNumber` + `callTracer`。
-- 对候选地址调用 `eth_getCode`，过滤空代码地址。
-- 对地址去重，并保留创建者、交易哈希、区块号、交易序号和创建方式。
-- trace RPC 不可用时，返回 `traceSupported=false`。此时只能确认顶层创建，不能声称发现了工厂合约内部创建的全部子合约。
+## 历史区块任务 API
 
-## RPC 兼容性
+- `POST /api/v1/discovery/jobs`：创建指定链、起止区块和批次大小的历史发现任务。
+- `GET /api/v1/discovery/jobs/{jobId}`：查询进度、下一个区块、trace 能力和错误。
+- `discovery-worker`：按批次扫描区块，将发现结果写入 `contracts` 和 `contract_deployments`，更新任务游标及链游标；批次完成后排入下一批。
 
-普通 JSON-RPC 节点通常支持区块、交易回执和代码查询，但 trace 能力并不统一。不同节点供应商可能关闭调试接口、使用不同的权限策略或限制单次 trace 请求。部署时应为每条链配置经过验证的 RPC URL，并单独验证 trace 方法。
+任务需要配置对应链的 RPC URL。未配置时 API 返回 503，不会生成一个看似成功的空任务。当前历史任务只处理明确给定的有限区块范围，不会自动追到最新区块。
 
-本模块通过 HTTP/HTTPS JSON-RPC 调用节点，不依赖某一家供应商。请求有超时；调用方应实施区块批次、并发和速率限制。
+## RPC 配置
 
-## 数据库结构
+在 `.env` 中配置 `ETHEREUM_RPC_URL`、`BSC_RPC_URL`、`BASE_RPC_URL`。普通 JSON-RPC 节点通常支持区块、交易回执和代码查询，但 trace 能力并不统一。优先使用 `trace_block`；不支持时尝试 `debug_traceBlockByNumber` + `callTracer`。两个接口均不可用时，任务仍能识别顶层 CREATE，但 `trace_status` 会标记为 unsupported。部分区块支持 trace、部分不支持时标记为 partial。
 
-迁移 `003_chain_discovery.sql` 新增：
+## 数据库
 
-- `discovery_jobs`：历史回溯任务的区块范围、游标、批次大小、状态和 trace 能力记录。
-- `chain_cursors`：持续监听的已扫描区块游标和区块哈希。
-- `contract_deployments`：部署交易、部署区块、创建者、创建方式和 runtime code hash。
+迁移 `003_chain_discovery.sql` 新增 `discovery_jobs`、`chain_cursors` 和 `contract_deployments`。部署记录按链、地址和交易哈希去重。
 
-## 尚未完成
+## 当前限制
 
-当前提交只提供单区块发现核心、数据库结构和单元测试；尚未将其接入 API、BullMQ Worker 或持续区块调度器，也尚未写入 `contracts` / `contract_deployments`。链重组回滚、确认数策略、历史范围任务控制、实时监听、代理识别和源码采集仍需后续实现。不要把该模块描述为已经具备自动全链扫描能力。
+- 历史区块任务已接入 API、BullMQ 和独立 Worker；目前按区块顺序逐个读取，尚未加入 RPC 供应商级速率限制、并发控制和动态批量调优。
+- 尚未实现持续追块、确认数策略、区块哈希校验及链重组回滚。
+- 尚未实现代理识别、Sourcify/Etherscan 源码获取和自动漏洞扫描联动。
+- Trace 方法的返回结构会因客户端不同而有差异，必须在目标 RPC 上做真实兼容性验证；不能仅凭 API 可配置就声称支持内部创建全覆盖。
+- 当前发现功能只执行只读查询，不发送交易、不调用合约写方法。

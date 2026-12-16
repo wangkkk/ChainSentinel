@@ -16,11 +16,11 @@
 | 主网 RPC 连通性 | CI 已验证 | Ethereum、BNB Chain、Base 只读查询 chain ID 和区块高度 |
 | API 到数据库扫描闭环 | CI 已验证 | API、BullMQ、Worker、Scanner、Runner、PostgreSQL 端到端测试通过 |
 | 单区块合约发现核心 | 已实现，待 CI 验证 | 顶层 CREATE、trace_block、debug callTracer 回退、代码存在性检查；尚未接入任务调度和持久化 |
-| 历史发现任务数据模型 | 已实现，待 CI 验证 | 新增 discovery_jobs、chain_cursors、contract_deployments 迁移 |
+| 历史发现任务 API / Worker | CI 验证中 | 有限区块范围 API、BullMQ 分批扫描、部署持久化和游标 |
 | Wake / Mythril | 尚未实现 | 尚无可运行适配器 |
 | 自定义漏洞规则 | 尚未实现 | 尚无规则管理与执行器 |
 | 漏洞基准测试库 | 部分实现 | 当前真实验证以 Slither 重入样例为主，需扩展多类别规则夹具 |
-| 历史区块回溯 / 实时监听 | 尚未实现 | 发现模块尚未接入 BullMQ 和持续调度 |
+| 历史区块回溯 | CI 验证中 | 支持指定区块范围的分批任务；不等于实时监听 |\n| 实时区块监听 | 尚未实现 | 尚无自动追块、确认数与重组处理 |
 | Sourcify / Etherscan 源码采集 | 尚未实现 | 尚无实际业务适配器 |
 | 代理 / 实现合约跟踪 | 尚未实现 | 尚未识别 EIP-1967、Beacon、Minimal Proxy |
 | 合约档案与统计 API | 尚未实现 | 现有接口仅覆盖扫描任务和漏洞结果 |
