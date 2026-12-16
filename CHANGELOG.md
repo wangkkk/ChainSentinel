@@ -2,16 +2,20 @@
 
 Notable changes are recorded here.
 
-## [0.1.0] - 2026-12-16
+## [Unreleased] - 2026-12-16
 
 ### Added
-- Initial pnpm monorepo foundation.
-- Fastify API with health, supported-chain catalogue, and scan-job submission.
-- BullMQ queue producer with retry/backoff defaults.
-- Python FastAPI scanner service with health and engine availability endpoints.
-- Initial PostgreSQL schema for chains, contracts, versions, scan tasks, engine results, vulnerabilities, evidence, and notifications.
-- Docker Compose development environment.
-- Architecture, setup, configuration, database, scanning, API, security, and feature-status documentation.
+- PostgreSQL connection pool and startup migration runner with a versioned migration.
+- Transactional scan submission that stores contracts, source versions, and UUID task records.
+- Bounded source-bundle validation and SHA-256 source versioning.
+- BullMQ worker with task-state tracking, scanner-service integration, and retry handling.
+- Scan task status endpoint: `GET /api/v1/scans/{taskId}`.
+- Compose worker service and dependency health checks.
+
+### Changed
+- Scanner API accepts and validates source bundles but intentionally blocks execution until an isolated runner is available.
+- API health now checks both PostgreSQL and Redis.
 
 ### Not implemented yet
-- Chain ingestion, explorer source acquisition, actual Slither/Aderyn execution, queue consumer, dashboard, and outbound notifications.
+- Isolated Slither/Aderyn execution, finding normalization and deduplication, automated source acquisition, chain listeners, dashboard, and outbound notifications.
+- Runtime verification of the complete Docker pipeline.
