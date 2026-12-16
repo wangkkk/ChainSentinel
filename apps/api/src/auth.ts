@@ -74,7 +74,7 @@ export function clearSessionCookie(secure: boolean): string {
 
 type SessionLookup = (tokenHash: string) => Promise<AuthenticatedUser | null>;
 
-export function registerApiAuthentication(app: FastifyInstance, expectedToken: string, lookupSession: SessionLookup): void {
+export function registerApiAuthentication(app: FastifyInstance, expectedToken: string, lookupSession: SessionLookup, authenticationRequired = expectedToken.length > 0): void {
   app.addHook("onRequest", async (request, reply) => {
     const pathname = request.url.split("?", 1)[0];
     if (pathname === "/health" || pathname === "/api/v1/auth/login") return;
@@ -89,7 +89,7 @@ export function registerApiAuthentication(app: FastifyInstance, expectedToken: s
       const user = await lookupSession(hashSessionToken(sessionToken));
       if (!user) return reply.code(401).send({ error: "unauthorized", message: "Session is invalid or expired." });
       request.authUser = user;
-    } else if (expectedToken) {
+    } else if (authenticationRequired) {
       return reply.code(401).send({ error: "unauthorized", message: "Authentication is required." });
     } else {
       return;
