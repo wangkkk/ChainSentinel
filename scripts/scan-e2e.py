@@ -13,6 +13,11 @@ pragma solidity 0.8.30;
 
 contract ReentrancyExample {
     mapping(address => uint256) public userBalance;
+    address public owner;
+
+    function privileged() external view returns (bool) {
+        return tx.origin == owner;
+    }
 
     function deposit() external payable {
         userBalance[msg.sender] += msg.value;
@@ -66,7 +71,7 @@ def main() -> None:
     })
     task_id = submitted["data"]["taskId"]
 
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + 300
     task = None
     while time.monotonic() < deadline:
         task = request("GET", f"/api/v1/scans/{task_id}")["data"]
@@ -88,9 +93,16 @@ def main() -> None:
     if matching[0].get("severity") != "high":
         raise AssertionError(f"Expected high severity, received: {matching[0]}")
 
+    wake_evidence = [
+        evidence for finding in findings for evidence in finding.get("evidence", [])
+        if evidence.get("engine") == "wake" and evidence.get("ruleId") == "tx-origin"
+    ]
+    if not wake_evidence:
+        raise AssertionError(f"Expected persisted Wake tx-origin finding; received: {findings}")
+
     print(
-        "End-to-end scan passed: task completed and reentrancy-eth finding "
-        f"was persisted and returned by the API (taskId={task_id})."
+        "End-to-end scan passed: Slither reentrancy-eth and Wake tx-origin findings "
+        f"were persisted and returned by the API (taskId={task_id})."
     )
 
 
