@@ -4,7 +4,7 @@
 
 ## 1. 计算实例与网络
 
-- 选择 **AMD x86-64** Compute VM。当前 Foundry/Echidna Runner 镜像以 x86-64 为目标；不要直接使用 Ampere A1 ARM 实例部署完整扫描栈。
+- 选择 **AMD x86-64** Compute VM。当前 Foundry/Echidna Runner 使用官方 Echidna 容器镜像；该镜像目前只构建 x86 系统，因而不要直接使用 Ampere A1 ARM 实例部署完整扫描栈。详见 [Echidna 官方 Docker 说明](https://github.com/crytic/echidna#docker-container)。
 - 资源建议（经验估算，不是 OCI 服务承诺）：低并发测试至少 4 OCPU / 16 GiB RAM；长期运行和多个深度扫描并发建议 8 OCPU / 32 GiB RAM 或更高。
 - 建议独立 Block Volume 存放 PostgreSQL、Redis、导出文件和备份；系统盘与数据盘都应启用加密。
 - VCN Security List / NSG 只开放：
