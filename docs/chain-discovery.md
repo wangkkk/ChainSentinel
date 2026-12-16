@@ -20,7 +20,7 @@
 
 迁移 `003_chain_discovery.sql` 新增 `discovery_jobs`、`chain_cursors` 和 `contract_deployments`。部署记录按链、地址和交易哈希去重。
 
-## 当前限制
+## 自动化验证\n\nCI 使用本地模拟 JSON-RPC 节点执行完整发现任务：API 创建 Ethereum 历史区块任务，Worker 校验链 ID、读取区块、获取创建交易回执、检查 runtime code，并将部署写入 PostgreSQL；随后通过合约详情、档案列表和统计 API 验证持久化结果。该测试验证任务链路和数据库写入，不替代真实 RPC 供应商兼容性验证。另有只读主网 smoke test 验证 Ethereum、BNB Chain、Base 的链 ID 和区块高度。\n\n## 当前限制
 
 - 历史区块任务已接入 API、BullMQ 和独立 Worker；目前按区块顺序逐个读取，单任务最多允许回溯 1,000,001 个区块；尚未加入 RPC 供应商级速率限制、并发控制和动态批量调优。
 - 尚未实现持续追块、确认数策略、区块哈希校验及链重组回滚。
