@@ -1,5 +1,6 @@
 from typing import Literal
 import os
+import re
 
 import httpx
 from fastapi import FastAPI
@@ -10,6 +11,8 @@ app = FastAPI(title="ChainSentinel Scanner", version="0.6.0")
 RUNNER_URL = os.getenv("RUNNER_URL", "http://runner:8010").rstrip("/")
 WAKE_RUNNER_URL = os.getenv("WAKE_RUNNER_URL", "http://wake-runner:8011").rstrip("/")
 MYTHRIL_RUNNER_URL = os.getenv("MYTHRIL_RUNNER_URL", "").rstrip("/")
+FUZZ_RUNNER_URL = os.getenv("FUZZ_RUNNER_URL", "http://fuzz-runner:8013").rstrip("/")
+FUZZ_RUNNER_TIMEOUT_SECONDS = float(os.getenv("FUZZ_RUNNER_TIMEOUT_SECONDS", "420"))
 RUNNER_TIMEOUT_SECONDS = float(os.getenv("RUNNER_TIMEOUT_SECONDS", "150"))
 WAKE_RUNNER_TIMEOUT_SECONDS = float(os.getenv("WAKE_RUNNER_TIMEOUT_SECONDS", "150"))
 MYTHRIL_RUNNER_TIMEOUT_SECONDS = float(os.getenv("MYTHRIL_RUNNER_TIMEOUT_SECONDS", "220"))
@@ -45,6 +48,27 @@ class ScanRequest(BaseModel):
         paths = [file.path for file in self.files]
         if len(paths) != len(set(paths)):
             raise ValueError("source bundle contains duplicate paths")
+        return self
+
+
+class FuzzRequest(BaseModel):
+    chain: Literal["ethereum", "bsc", "base"]
+    address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
+    contract_name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")
+    compiler_version: str = Field(default="0.8.30", max_length=80)
+    files: list[SourceFile] = Field(min_length=1, max_length=100)
+    test_limit: int = Field(default=10000, ge=100, le=100000)
+    seq_len: int = Field(default=50, ge=1, le=100)
+    timeout_seconds: int = Field(default=60, ge=10, le=180)
+
+    @model_validator(mode="after")
+    def validate_bundle(self):
+        if sum(len(file.content.encode("utf-8")) for file in self.files) > 2 * 1024 * 1024:
+            raise ValueError("source bundle exceeds 2 MiB")
+        if len({file.path for file in self.files}) != len(self.files):
+            raise ValueError("source bundle contains duplicate paths")
+        if not re.fullmatch(r"v?0\\.8\\.30(?:\\+commit\\.[0-9a-fA-F]+)?", self.compiler_version):
+            raise ValueError("only Solidity 0.8.30 is supported by the fuzz runner")
         return self
 
 
@@ -129,6 +153,15 @@ def engines():
                               "role": role})
         except httpx.HTTPError as error:
             inventory.append({"id": name, "available": False, "role": role, "error": str(error)[:500]})
+    try:
+        response = httpx.get(f"{FUZZ_RUNNER_URL}/api/v1/engine", timeout=5.0)
+        response.raise_for_status()
+        details = response.json()
+        inventory.append({"id": "foundry-echidna", "available": True, "enabled": True,
+                          "version": details.get("version"), "role": "dynamic-fuzzing"})
+    except httpx.HTTPError as error:
+        inventory.append({"id": "foundry-echidna", "available": False, "enabled": True,
+                          "role": "dynamic-fuzzing", "error": str(error)[:500]})
     if not MYTHRIL_RUNNER_URL:
         inventory.append({"id": "mythril", "available": False, "enabled": False, "role": "symbolic-execution"})
     else:
@@ -202,3 +235,23 @@ def scan(request: ScanRequest):
         "message": "; ".join(errors)[:2000] if errors else None,
         "engines": engine_results
     }
+
+
+@app.post("/api/v1/fuzz/run")
+def fuzz(request: FuzzRequest):
+    payload = request.model_dump()
+    try:
+        response = httpx.post(
+            f"{FUZZ_RUNNER_URL}/api/v1/run",
+            json=payload,
+            timeout=FUZZ_RUNNER_TIMEOUT_SECONDS
+        )
+        response.raise_for_status()
+        result = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get("engines"), list):
+            return {"status": "failed", "message": "Fuzz runner returned an invalid response.", "engines": []}
+        return result
+    except httpx.TimeoutException:
+        return {"status": "failed", "message": "Foundry/Echidna fuzz runner timed out.", "engines": []}
+    except (httpx.HTTPError, ValueError) as error:
+        return {"status": "failed", "message": f"Foundry/Echidna fuzz runner unavailable: {str(error)[:500]}", "engines": []}
