@@ -1,6 +1,9 @@
 from pathlib import Path
 import json
 import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
@@ -169,3 +172,28 @@ def test_selects_preinstalled_compiler_version(monkeypatch):
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     assert runner.select_solc_version("0.7.6") == (True, None)
     assert calls[0] == ["solc-select", "use", "0.7.6"]
+
+
+def test_compiler_selection_and_analysis_are_serialized(monkeypatch):
+    active = 0
+    maximum_active = 0
+    guard = threading.Lock()
+    successful_output = json.dumps({"success": True, "error": None, "results": {"detectors": []}})
+
+    def fake_run(args, **kwargs):
+        nonlocal active, maximum_active
+        with guard:
+            active += 1
+            maximum_active = max(maximum_active, active)
+        time.sleep(0.02)
+        with guard:
+            active -= 1
+        output = "" if args[0] == "solc-select" else successful_output
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    request = RunRequest(**payload())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: runner.run_slither(request), range(2)))
+    assert maximum_active == 1
+    assert all(result["status"] == "completed" for result in results)
