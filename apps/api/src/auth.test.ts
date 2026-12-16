@@ -68,22 +68,24 @@ test("protects API routes while leaving health and login endpoints public", asyn
 
 test("applies viewer and administrator role boundaries to session users", async () => {
   const app = Fastify();
-  registerApiAuthentication(app, "", async (tokenHash) => tokenHash === hashSessionToken("viewer-session")
+  const viewerToken = createSessionToken();
+  const adminToken = createSessionToken();
+  registerApiAuthentication(app, "", async (tokenHash) => tokenHash === hashSessionToken(viewerToken)
     ? { id: "viewer-id",email: "viewer@example.com",role: "viewer",sessionId: "session-id" }
-    : tokenHash === hashSessionToken("admin-session")
+    : tokenHash === hashSessionToken(adminToken)
       ? { id: "admin-id",email: "admin@example.com",role: "admin",sessionId: "admin-session-id" }
-      : null);
+      : null, true);
   app.get("/api/v1/contracts", async () => ({ ok: true }));
   app.post("/api/v1/scans", async () => ({ ok: true }));
   app.get("/api/v1/users", async () => ({ ok: true }));
 
   try {
-    const viewerCookie = { cookie: "cs_session=viewer-session" };
+    const viewerCookie = { cookie: `cs_session=${viewerToken}` };
     assert.equal((await app.inject({ method: "GET",url: "/api/v1/contracts",headers: viewerCookie })).statusCode, 200);
     assert.equal((await app.inject({ method: "POST",url: "/api/v1/scans",headers: viewerCookie,payload: {} })).statusCode, 403);
     assert.equal((await app.inject({ method: "GET",url: "/api/v1/users",headers: viewerCookie })).statusCode, 403);
     assert.equal((await app.inject({
-      method: "POST",url: "/api/v1/scans",headers: { cookie: "cs_session=admin-session" },payload: {}
+      method: "POST",url: "/api/v1/scans",headers: { cookie: `cs_session=${adminToken}` },payload: {}
     })).statusCode, 200);
   } finally {
     await app.close();
@@ -96,8 +98,19 @@ test("rejects invalid sessions when authentication is configured", async () => {
   app.get("/api/v1/contracts", async () => ({ ok: true }));
   try {
     assert.equal((await app.inject({
-      method: "GET",url: "/api/v1/contracts",headers: { cookie: "cs_session=expired-session-token" }
+      method: "GET",url: "/api/v1/contracts",headers: { cookie: `cs_session=${createSessionToken()}` }
     })).statusCode, 401);
+  } finally {
+    await app.close();
+  }
+});
+
+test("requires a session when multi-user authentication is enabled without a service token", async () => {
+  const app = Fastify();
+  registerApiAuthentication(app, "", async () => null, true);
+  app.get("/api/v1/contracts", async () => ({ ok: true }));
+  try {
+    assert.equal((await app.inject({ method: "GET",url: "/api/v1/contracts" })).statusCode, 401);
   } finally {
     await app.close();
   }
