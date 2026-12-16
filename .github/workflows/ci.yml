@@ -66,11 +66,14 @@ jobs:
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
-          docker compose -f deploy/docker-compose.yml config --quiet
+          echo "ETHEREUM_RPC_URL=http://rpc-mock:8545" >> .env
+          docker compose --profile test -f deploy/docker-compose.yml config --quiet
       - name: Start the complete scanning stack
-        run: docker compose -f deploy/docker-compose.yml up -d --build
+        run: docker compose --profile test -f deploy/docker-compose.yml up -d --build
       - name: Verify API-to-PostgreSQL scan pipeline end to end
         run: python scripts/scan-e2e.py
+      - name: Verify historical contract discovery end to end
+        run: node scripts/discovery-e2e.mjs
       - name: Show service logs when the end-to-end test fails
         if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --no-color
