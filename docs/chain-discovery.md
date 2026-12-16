@@ -28,7 +28,7 @@
 
 ## RPC 配置
 
-在 `.env` 中配置 `ETHEREUM_RPC_URL`、`BSC_RPC_URL`、`BASE_RPC_URL`。优先使用 `trace_block`；不支持时尝试 `debug_traceBlockByNumber` + `callTracer`。两个接口均不可用时，任务仍能识别顶层 CREATE，但 trace 状态会标记为 unsupported。
+在 `.env` 中配置 `ETHEREUM_RPC_URLS`、`BSC_RPC_URLS`、`BASE_RPC_URLS`，使用逗号分隔多个节点；原有单节点 `ETHEREUM_RPC_URL` 等变量继续兼容。`RpcClient` 按节点轮询，遇到 HTTP 429/5xx、超时、网络错误或链 ID 不匹配时切换备用节点，并对故障节点执行指数退避和熔断。每个节点单独按 `RPC_MIN_INTERVAL_MS` 限速。优先使用 `trace_block`；不支持时尝试 `debug_traceBlockByNumber` + `callTracer`。两个接口均不可用时，任务仍能识别顶层 CREATE，但 trace 状态会标记为 unsupported。
 
 ## 数据库迁移
 
@@ -43,5 +43,5 @@
 - 历史任务最多允许回溯 1,000,001 个区块；目前按区块顺序逐个读取。
 - trace 接口返回结构因客户端而异，必须在目标 RPC 上做真实兼容性验证；不支持 trace 时不能保证发现工厂内部创建的合约。
 - 自动批量源码采集依赖 Etherscan API Key 和供应商配额；Sourcify 仅支持按需单合约查询。
-- 当前没有多 RPC 故障切换；代理识别仅覆盖 EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy，其他代理模式尚未覆盖。
+- 多 RPC 故障切换和自适应限速已实现，但不同供应商的 trace 数据结构仍需真实链环境验证；代理识别目前覆盖 EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy，Diamond 等其他代理模式仍待扩展。
 - 所有发现操作只执行只读查询，不发送交易、不调用合约写方法。
