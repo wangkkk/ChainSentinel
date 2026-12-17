@@ -30,7 +30,7 @@
 
 ## Unreleased
 
-- 修复 Slither Runner 在只读容器运行时，solc-select 缓存复制后历史编译器二进制缺少执行权限的问题；入口脚本会在非 root 用户上下文中规范化预装编译器权限。
+- 修复 Slither Runner 在只读容器中执行预装编译器失败的问题：CI 为编译器缓存 tmpfs 显式启用 exec；该挂载只包含镜像内预装的 Solidity 编译器，并继续保留 nosuid、nodev 和非 root 用户运行。
 
 ## Unreleased
 

@@ -9,7 +9,7 @@
 |---|---|---|
 | 多链 EVM 网络支持 | 已接入，待最新 CI 验证 | Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；支持链配置、历史发现、实时监控、源码扫描和前端选择 |
 | Fastify API、PostgreSQL、Redis/BullMQ | 已实现 | CI 构建、类型检查、数据库集成测试 |
-| Slither 静态分析 | 已实现，待编译器矩阵 CI 验证 | 隔离容器、真实 Solidity fixture；支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30 |
+| Slither 静态分析 | 已实现，待修复 tmpfs 执行权限后的 CI 复验 | 隔离容器、真实 Solidity fixture；CI 为预装编译器缓存单独启用 exec（保留 nosuid/nodev 和非 root 用户）；支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30 |
 | Wake 第二静态分析引擎 | 多版本实现中，待 CI 验证 | 独立隔离容器；Wake 5.0.0 最低支持 Solidity 0.6.2，当前预装并验证 0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；编译器版本由每次分析请求指定。
 | Mythril 深度分析 | 多版本实现中，待 CI 验证 | 独立可选容器；已加入 12 个 Solidity 版本的安装矩阵，分析时通过 SOLC_VERSION 选择，保留 tx.origin / SWC-115 符号执行样例。
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
