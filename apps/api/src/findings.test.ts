@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canonicalCategory, createFindingFingerprint, normalizeEngineFinding } from "./findings.js";
+import { calculateRiskScore, canonicalCategory, createFindingFingerprint, normalizeEngineFinding } from "./findings.js";
 import type { EngineResult, Finding } from "@chainsentinel/shared";
 
 const context = { chainId: 1, address: "0x0000000000000000000000000000000000000001", sourceHash: "a".repeat(64) };
@@ -37,13 +37,8 @@ test("normalization preserves engine provenance and source evidence", () => {
 
  
 test("risk score combines severity and confidence without claiming CVSS", () => {
-  const { calculateRiskScore } = requireRisk();
   assert.deepEqual(calculateRiskScore("critical", "high"), { score: 100, level: "critical" });
   assert.deepEqual(calculateRiskScore("high", "medium"), { score: 80, level: "high" });
   assert.deepEqual(calculateRiskScore("medium", "low"), { score: 50, level: "medium" });
   assert.deepEqual(calculateRiskScore("informational", "low"), { score: 0, level: "informational" });
 });
-
-function requireRisk() {
-  return { calculateRiskScore: (require("./findings.js") as typeof import("./findings.js")).calculateRiskScore };
-}

@@ -749,6 +749,7 @@ const findingListQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   chainId: z.coerce.number().int().positive().optional(),
   severity: z.enum(["critical","high","medium","low","informational"]).optional(),
+  riskLevel: z.enum(["critical","high","medium","low","informational"]).optional(),
   status: z.string().min(1).max(32).optional(),
   category: z.string().min(1).max(64).optional()
 }).strict();
@@ -756,15 +757,15 @@ const findingListQuery = z.object({
 app.get("/api/v1/findings", async (request, reply) => {
   const parsed = findingListQuery.safeParse(request.query);
   if (!parsed.success) return reply.code(400).send({ error: "Invalid query", details: parsed.error.flatten() });
-  const { page,pageSize,chainId,severity,status,category } = parsed.data;
-  const filters = [chainId ?? null,severity ?? null,status ?? null,category ?? null];
+  const { page,pageSize,chainId,severity,riskLevel,status,category } = parsed.data;
+  const filters = [chainId ?? null,severity ?? null,riskLevel ?? null,status ?? null,category ?? null];
   const [count,result] = await Promise.all([
     db.query(`SELECT COUNT(*)::int AS total FROM vulnerabilities v
       JOIN contracts c ON c.id=v.contract_id
       WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR v.severity=$2)
-        AND ($3::text IS NULL OR v.status=$3) AND ($4::text IS NULL OR v.category=$4)`,filters),
+        AND ($3::text IS NULL OR v.risk_level=$3) AND ($4::text IS NULL OR v.status=$4) AND ($5::text IS NULL OR v.category=$5)`,filters),
     db.query(`SELECT v.id,v.fingerprint,c.chain_id,TRIM(c.address) AS address,
-      v.category,v.title,v.description,v.severity,v.confidence,v.status,v.source_path,v.source_line,
+      v.category,v.title,v.description,v.severity,v.confidence,v.risk_score,v.risk_level,v.status,v.reviewed_at,v.review_note,v.source_path,v.source_line,
       v.first_detected_at,v.last_detected_at,
       (SELECT COUNT(DISTINCT ve.scan_result_id)::int FROM vulnerability_evidence ve WHERE ve.vulnerability_id=v.id) AS evidence_count
       FROM vulnerabilities v JOIN contracts c ON c.id=v.contract_id
