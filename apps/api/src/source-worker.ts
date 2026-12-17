@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { config, getChainRpcUrls } from "./config.js";
+import { config, getChainNameById, getChainRpcUrls, type SupportedChain } from "./config.js";
 import { RpcClient } from "./chain-discovery.js";
 import { detectProxy } from "./proxy-detection.js";
 import { closeDatabase, db, migrate } from "./database.js";
@@ -61,11 +61,10 @@ async function finishJob(jobId: number, contractId: number, status: "completed" 
   }
 }
 
-const chainById: Record<number, "ethereum" | "bsc" | "base"> = { 1: "ethereum", 56: "bsc", 8453: "base" };
-const rpcClients = new Map<"ethereum" | "bsc" | "base", RpcClient>();
+const rpcClients = new Map<SupportedChain, RpcClient>();
 
 async function detectAndStoreProxy(job: { contract_id: number; chain_id: number; address: string }) {
-  const chain = chainById[Number(job.chain_id)];
+  const chain = getChainNameById(Number(job.chain_id));
   const rpcUrls = chain ? getChainRpcUrls(chain) : [];
   if (!chain || !rpcUrls.length) return;
   let rpc = rpcClients.get(chain);
