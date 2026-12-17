@@ -46,6 +46,13 @@ const detail = await waitFor(async () => {
 if (detail.data.deployments.length !== 1) throw new Error(`Expected one deployment, received ${detail.data.deployments.length}`);
 if (detail.data.deployments[0].creation_method !== "create") throw new Error("Unexpected creation method");
 if (detail.data.proxyRelations.length !== 1) throw new Error("Expected one detected minimal-proxy relation");
+if (!Array.isArray(detail.data.proxyHistory) || detail.data.proxyHistory.length !== 1) {
+  throw new Error("Expected one initial proxy implementation snapshot");
+}
+if (detail.data.proxyHistory[0].proxy_type !== "minimal-proxy" ||
+    detail.data.proxyHistory[0].implementation_address !== "0x4444444444444444444444444444444444444444") {
+  throw new Error("Proxy history did not preserve the detected implementation snapshot");
+}
 if (detail.data.proxyRelations[0].implementation_address !== "0x4444444444444444444444444444444444444444") {
   throw new Error("Minimal-proxy implementation address was not recorded");
 }

@@ -716,7 +716,7 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
   );
   if (!contract.rowCount) return reply.code(404).send({ error: "Contract not found" });
   const contractId = contract.rows[0].id;
-  const [deployments, scans, findings, proxyRelations, proxyFacets] = await Promise.all([
+  const [deployments, scans, findings, proxyRelations, proxyFacets, proxyHistory] = await Promise.all([
     db.query(
       `SELECT transaction_hash,block_number,transaction_index,creator_address,creation_method,
               runtime_code_hash,discovered_by,created_at
@@ -750,9 +750,17 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
       `SELECT TRIM(facet_address) AS facet_address,function_selectors,detected_at
        FROM contract_proxy_facets WHERE proxy_contract_id=$1 ORDER BY facet_address`,
       [contractId]
+    ),
+    db.query(
+      `SELECT id,proxy_type,TRIM(proxy_address) AS proxy_address,
+              TRIM(implementation_address) AS implementation_address,
+              TRIM(beacon_address) AS beacon_address,facets,is_complete,observed_at
+       FROM contract_proxy_history WHERE proxy_contract_id=$1
+       ORDER BY id DESC LIMIT 100`,
+      [contractId]
     )
   ]);
-  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows, proxyFacets: proxyFacets.rows } };
+  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows, proxyFacets: proxyFacets.rows, proxyHistory: proxyHistory.rows } };
 });
 
 const findingListQuery = z.object({

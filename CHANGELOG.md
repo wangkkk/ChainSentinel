@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 增加代理实现与 Diamond facet 变化历史：按规范化快照哈希记录真实变化，合约详情返回最近 100 条历史，并在历史发现 E2E 中验证首次快照持久化。
+
+## Unreleased
+
 - 修复 Foundry/Echidna Fuzz E2E 的离线编译失败：Foundry 配置改用请求隔离的 solc-select 编译器包装器绝对路径，避免 CryticCompile/Forge 在 offline 模式下尝试联网安装已预装的 Solidity 版本；增加配置回归测试。
 
 ## Unreleased

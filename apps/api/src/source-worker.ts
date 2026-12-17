@@ -79,9 +79,36 @@ async function detectAndStoreProxy(job: { contract_id: number; chain_id: number;
   const targets = info.type === "diamond"
     ? info.facets
     : [{ address: info.implementationAddress, selectors: [] as string[] }];
+  const snapshot = {
+    proxyType: info.type,
+    implementationAddress: info.type === "diamond" ? null : info.implementationAddress,
+    beaconAddress: info.type === "diamond" ? null : info.beaconAddress,
+    facets: info.type === "diamond"
+      ? info.facets.map(facet => ({ address: facet.address, selectors: [...facet.selectors].sort() }))
+          .sort((left, right) => left.address.localeCompare(right.address))
+      : [],
+    complete: info.type === "diamond" ? info.complete : true
+  };
+  const snapshotHash = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
   const client = await db.connect();
   try {
     await client.query("BEGIN");
+    // Serialize observations per proxy and keep a compact history of actual changes.
+    await client.query("SELECT id FROM contracts WHERE id=$1 FOR UPDATE", [Number(job.contract_id)]);
+    const previousSnapshot = await client.query(
+      "SELECT snapshot_hash FROM contract_proxy_history WHERE proxy_contract_id=$1 ORDER BY id DESC LIMIT 1",
+      [Number(job.contract_id)]
+    );
+    if (!previousSnapshot.rowCount || previousSnapshot.rows[0].snapshot_hash.trim() !== snapshotHash) {
+      await client.query(
+        `INSERT INTO contract_proxy_history
+          (chain_id,proxy_contract_id,proxy_address,proxy_type,snapshot_hash,implementation_address,beacon_address,facets,is_complete)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
+        [Number(job.chain_id), Number(job.contract_id), String(job.address).trim().toLowerCase(),
+          info.type, snapshotHash, snapshot.implementationAddress, snapshot.beaconAddress,
+          JSON.stringify(snapshot.facets), snapshot.complete]
+      );
+    }
     if (info.type !== "diamond" || info.complete) {
       await client.query(
         "DELETE FROM contract_proxy_relations WHERE proxy_contract_id=$1 AND TRIM(implementation_address) <> ALL($2::text[])",
