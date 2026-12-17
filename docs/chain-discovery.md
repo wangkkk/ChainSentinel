@@ -16,7 +16,7 @@
 
 ## 实时监控
 
-独立 `live-monitor` 进程持续轮询已配置的 Ethereum、BNB Chain 和 Base RPC，按确认数计算安全区块高度，逐块发现部署并持久化区块哈希。首次启动从当前安全区块初始化，不会擅自从创世区块开始扫描；需要补历史数据时，使用历史发现任务。
+独立 `live-monitor` 进程持续轮询已配置的 Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet 和 Avalanche C-Chain RPC，按确认数计算安全区块高度，逐块发现部署并持久化区块哈希。首次启动从当前安全区块初始化，不会擅自从创世区块开始扫描；需要补历史数据时，使用历史发现任务。
 
 每轮处理数量受 `LIVE_MONITOR_MAX_BLOCKS_PER_POLL` 限制。游标区块哈希变化时，监控进程将高于回退祖先区块的部署记录标记为非规范记录，再从祖先继续扫描。发现记录和源码采集 outbox 在同一事务中提交。配置项详见[实时监控说明](live-monitor.md)。
 
@@ -28,7 +28,7 @@
 
 ## RPC 配置
 
-在 `.env` 中配置 `ETHEREUM_RPC_URLS`、`BSC_RPC_URLS`、`BASE_RPC_URLS`，使用逗号分隔多个节点；原有单节点 `ETHEREUM_RPC_URL` 等变量继续兼容。`RpcClient` 按节点轮询，遇到 HTTP 429/5xx、超时、网络错误或链 ID 不匹配时切换备用节点，并对故障节点执行指数退避和熔断。每个节点单独按 `RPC_MIN_INTERVAL_MS` 限速。优先使用 `trace_block`；不支持时尝试 `debug_traceBlockByNumber` + `callTracer`。两个接口均不可用时，任务仍能识别顶层 CREATE，但 trace 状态会标记为 unsupported。
+在 `.env` 中配置 `ETHEREUM_RPC_URLS`、`BSC_RPC_URLS`、`BASE_RPC_URLS`、`POLYGON_RPC_URLS`、`ARBITRUM_RPC_URLS`、`OPTIMISM_RPC_URLS`、`AVALANCHE_RPC_URLS`，使用逗号分隔多个节点；原有单节点 `ETHEREUM_RPC_URL` 等变量继续兼容。`RpcClient` 按节点轮询，遇到 HTTP 429/5xx、超时、网络错误或链 ID 不匹配时切换备用节点，并对故障节点执行指数退避和熔断。每个节点单独按 `RPC_MIN_INTERVAL_MS` 限速。优先使用 `trace_block`；不支持时尝试 `debug_traceBlockByNumber` + `callTracer`。两个接口均不可用时，任务仍能识别顶层 CREATE，但 trace 状态会标记为 unsupported。
 
 ## 数据库迁移
 

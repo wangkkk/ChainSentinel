@@ -430,7 +430,7 @@ export default function Home() {
       {active === "fuzz" && <div className="content">
         <div className="toolbar"><div><h2>Foundry + Echidna 深度测试</h2><p>提交 Foundry 测试与 Echidna 不变量，Runner 在隔离容器中本地模拟执行，不连接主网、不广播交易。</p></div></div>
         {auth.role !== "viewer" && <div className="panel form-panel">
-          <PanelTitle title="创建模糊测试任务" sub="需要提供 test_ 测试函数和 echidna_ 布尔属性；仅支持 Solidity 0.8.30"/>
+          <PanelTitle title="创建模糊测试任务" sub="需要提供 test_ 测试函数和 echidna_ 布尔属性；支持 12 个预装 Solidity 版本（按源码版本选择）"/>
           <form className="form-grid" onSubmit={submitFuzz}>
             <label>目标链<select value={fuzzChain} onChange={e=>setFuzzChain(e.target.value)}>{chainOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label>目标合约地址<input required pattern="0x[0-9a-fA-F]{40}" value={fuzzAddress} onChange={e=>setFuzzAddress(e.target.value)} placeholder="0x..."/></label>

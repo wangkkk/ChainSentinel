@@ -24,7 +24,9 @@
 | ETHEREUM_RPC_URL | 空 | Ethereum RPC 地址 |
 | BSC_RPC_URL | 空 | BNB Chain RPC 地址 |
 | BASE_RPC_URL | 空 | Base RPC 地址（兼容单节点配置） |
-| ETHEREUM_RPC_URLS / BSC_RPC_URLS / BASE_RPC_URLS | 空 | 逗号分隔的 RPC 节点列表；按顺序轮询并在 429、5xx、超时或链 ID 不匹配时切换 |
+| POLYGON_RPC_URL / ARBITRUM_RPC_URL / OPTIMISM_RPC_URL / AVALANCHE_RPC_URL | 空 | Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain RPC 地址 |
+| *_RPC_URLS | 空 | 对应链的逗号分隔备用 RPC 节点列表；主节点优先 |
+| ETHEREUM_RPC_URLS / BSC_RPC_URLS / BASE_RPC_URLS / POLYGON_RPC_URLS / ARBITRUM_RPC_URLS / OPTIMISM_RPC_URLS / AVALANCHE_RPC_URLS | 空 | 逗号分隔的 RPC 节点列表；按顺序轮询并在 429、5xx、超时或链 ID 不匹配时切换 |
 | RPC_MIN_INTERVAL_MS | 100 | 每个 RPC 节点的最小请求间隔，按节点独立限速 |
 | RPC_FAILOVER_COOLDOWN_MS | 30000 | RPC 节点失败后的最大退避基准；连续失败采用指数退避，错误节点暂时熔断 |
 | ALERTS_ENABLED | false | 是否自动向运维人员发送新漏洞告警 |
@@ -45,7 +47,7 @@
 
 Compose 会根据 `POSTGRES_PASSWORD` 生成 API 和 Worker 使用的数据库连接字符串，避免密码不一致。Web 管理后台通过 HttpOnly 用户会话 Cookie 和服务端代理调用 API；服务级 Token 不注入 Web 容器，也不会暴露给浏览器。默认地址为 `http://localhost:3001`。在 Compose 外运行服务时，需要将 `DATABASE_URL` 和 `REDIS_URL` 设置为当前进程可访问的地址。
 
-Slither 和自定义规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；Wake、Mythril 与 Foundry/Echidna Runner 当前仍固定使用 0.8.30。不会用错误版本强行编译。源码提交中的编译器版本必须与预装版本匹配，否则任务会被阻塞。配置一个或多个 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
+所有 Runner 统一预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；Wake 按 `--target-version` 选择，Slither/Mythril/Foundry/Echidna 按各自的请求或子进程环境选择。源码编译版本必须与预装版本匹配，否则任务会明确阻塞，不会用错误版本强行编译。系统内置支持 Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain 七条 EVM 网络。配置对应 RPC 后，历史发现 API 可执行指定区块范围；实时监控进程从当前安全区块初始化并持续追踪后续区块。首次启用不会自动从创世区块回溯，历史扫描需单独创建发现任务。
 
 - `LIVE_MONITOR_ENABLED=false` 可关闭实时监控。
 - Mythril 默认不启动。配置 `MYTHRIL_RUNNER_URL=http://mythril-runner:8012` 后，使用 `docker compose --profile mythril up -d` 启动可选服务。Mythril Runner 的内存上限为 4 GiB，资源不足时不要与高并发扫描同时运行。

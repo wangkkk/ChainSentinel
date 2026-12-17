@@ -1235,7 +1235,7 @@ app.post("/api/v1/scans", async (request, reply) => {
 
   const input = parsed.data;
   const address = input.address.toLowerCase();
-  const chainId = { ethereum: 1, bsc: 56, base: 8453 }[input.chain];
+  const chainId = getChainId(input.chain);
   const sourceBundle = { compilerVersion: input.compilerVersion ?? null, contractName: input.contractName ?? null, files: input.files };
   const sourceHash = createHash("sha256").update(JSON.stringify(sourceBundle)).digest("hex");
   const taskId = randomUUID();

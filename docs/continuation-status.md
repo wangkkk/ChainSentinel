@@ -52,6 +52,8 @@
 
 ## 最新 CI 结果
 
+- 当前工作范围新增 4 条 EVM 网络：Polygon PoS（137）、Arbitrum One（42161）、OP Mainnet（10）、Avalanche C-Chain（43114），覆盖 API、扫描 Runner、历史发现、实时监控、前端选择器、RPC 配置和迁移；CI 尚待验证。
+
 - Run `#559`（HEAD `df384769`）在 Mythril 镜像构建阶段暴露出前一轮移除编译器全局锁时代码清理误删 `app = FastAPI(...)` 的问题，导致 pytest 收集时报 `NameError: app is not defined`。已恢复应用实例并新增请求级 `SOLC_VERSION` 环境变量测试；等待新 CI 验证。
 
 - `develop` 当前 HEAD：`f43f7f526070fd5a5c7e4ee4a1f6eb4c3e6c2a6d`。
