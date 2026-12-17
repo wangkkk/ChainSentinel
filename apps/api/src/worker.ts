@@ -2,7 +2,7 @@ import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import type { EngineResult } from "@chainsentinel/shared";
 import type { NormalizedFinding } from "./findings.js";
-import { config } from "./config.js";
+import { config, getChainNameById } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { persistEngineResults } from "./findings-repository.js";
 import { sendFindingAlerts } from "./alerts.js";
@@ -54,12 +54,14 @@ const worker = new Worker<ScanJob>(
       );
       const customRules = customRulesResult.rows.map((row) => row.definition);
 
+      const chain = getChainNameById(Number(task.chain_id));
+      if (!chain) throw new Error("Unsupported chain ID in scan task: " + task.chain_id);
+
       const response = await fetch(`${config.SCANNER_URL}/api/v1/scan`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          chain: task.chain_id === "1" || task.chain_id === 1 ? "ethereum"
-            : task.chain_id === "56" || task.chain_id === 56 ? "bsc" : "base",
+          chain,
           address: String(task.address).trim(),
           files,
           compiler_version: task.source_bundle.compilerVersion ?? null,

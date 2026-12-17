@@ -1,19 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { config, getChainRpcUrls } from "./config.js";
+import { config, getChainRpcUrls, SUPPORTED_CHAINS, type SupportedChain } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { discoverBlockDeployments, RpcClient } from "./chain-discovery.js";
 import { getReorgAncestor, getSafeHead } from "./live-monitor-utils.js";
 
-type Chain = "ethereum" | "bsc" | "base";
+type Chain = SupportedChain;
 interface RpcBlock { number: string; hash: string }
 
 const rpcClients = new Map<Chain, RpcClient>();
 
-const chains: Array<{ name: Chain; chainId: number }> = [
-  { name: "ethereum", chainId: 1 },
-  { name: "bsc", chainId: 56 },
-  { name: "base", chainId: 8453 }
-];
+const chains = SUPPORTED_CHAINS;
 
 function blockTag(block: bigint): string {
   return `0x${block.toString(16)}`;
@@ -85,17 +81,17 @@ async function persistBlock(
   }
 }
 
-async function processChain(chain: { name: Chain; chainId: number }): Promise<void> {
-  const urls = getChainRpcUrls(chain.name);
+async function processChain(chain: { id: Chain; chainId: number }): Promise<void> {
+  const urls = getChainRpcUrls(chain.id);
   if (!urls.length) return;
-  let rpc = rpcClients.get(chain.name);
+  let rpc = rpcClients.get(chain.id);
   if (!rpc) {
     rpc = new RpcClient(urls, fetch, BigInt(chain.chainId));
-    rpcClients.set(chain.name, rpc);
+    rpcClients.set(chain.id, rpc);
   }
   const actualChainId = BigInt(await rpc.call<string>("eth_chainId", []));
   if (actualChainId !== BigInt(chain.chainId)) {
-    throw new Error(`RPC chain ID mismatch for ${chain.name}: expected ${chain.chainId}, received ${actualChainId}`);
+    throw new Error(`RPC chain ID mismatch for ${chain.id}: expected ${chain.chainId}, received ${actualChainId}`);
   }
 
   const head = BigInt(await rpc.call<string>("eth_blockNumber", []));
@@ -141,7 +137,7 @@ async function processChain(chain: { name: Chain; chainId: number }): Promise<vo
     } finally {
       client.release();
     }
-    console.warn(`Reorg detected on ${chain.name}; rewound cursor from ${cursor} to ${ancestor}`);
+    console.warn(`Reorg detected on ${chain.id}; rewound cursor from ${cursor} to ${ancestor}`);
     return;
   }
 
@@ -155,7 +151,7 @@ async function processChain(chain: { name: Chain; chainId: number }): Promise<vo
     processed++;
   }
   if (processed > 0) {
-    console.info(`Live monitor ${chain.name}: processed ${processed} blocks through ${cursor}`);
+    console.info(`Live monitor ${chain.id}: processed ${processed} blocks through ${cursor}`);
   }
 }
 
@@ -178,7 +174,7 @@ if (config.LIVE_MONITOR_ENABLED) {
       try {
         await processChain(chain);
       } catch (error) {
-        console.error(`Live monitor failed for ${chain.name}:`, error);
+        console.error(`Live monitor failed for ${chain.id}:`, error);
       }
     }
     if (!stopping) await delay(config.LIVE_MONITOR_POLL_INTERVAL_MS);

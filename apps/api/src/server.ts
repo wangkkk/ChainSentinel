@@ -1,7 +1,7 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
-import { config, getChainRpcUrl, getChainRpcUrls } from "./config.js";
+import { config, getChainId, getChainRpcUrl, getChainRpcUrls, SUPPORTED_CHAIN_IDS, SUPPORTED_CHAINS } from "./config.js";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
@@ -523,15 +523,15 @@ app.get("/health", async (_request, reply) => {
 });
 
 app.get("/api/v1/chains", async () => ({
-  data: [
-    { id: "ethereum", name: "Ethereum", chainId: 1, status: getChainRpcUrl("ethereum") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("ethereum").length },
-    { id: "bsc", name: "BNB Smart Chain", chainId: 56, status: getChainRpcUrl("bsc") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("bsc").length },
-    { id: "base", name: "Base", chainId: 8453, status: getChainRpcUrl("base") ? "rpc-configured" : "not-configured", rpcProviderCount: getChainRpcUrls("base").length }
-  ]
+  data: SUPPORTED_CHAINS.map(chain => ({
+    ...chain,
+    status: getChainRpcUrl(chain.id) ? "rpc-configured" : "not-configured",
+    rpcProviderCount: getChainRpcUrls(chain.id).length
+  }))
 }));
 
 const discoveryRequest = z.object({
-  chain: z.enum(["ethereum", "bsc", "base"]),
+  chain: z.enum(SUPPORTED_CHAIN_IDS),
   startBlock: z.number().int().safe().nonnegative(),
   endBlock: z.number().int().safe().nonnegative(),
   chunkSize: z.number().int().min(1).max(2000).default(100)
@@ -547,7 +547,7 @@ app.post("/api/v1/discovery/jobs", async (request, reply) => {
     error: "RPC_NOT_CONFIGURED", message: `No RPC URL is configured for ${input.chain}.`
   });
   const jobId = randomUUID();
-  const chainId = { ethereum: 1, bsc: 56, base: 8453 }[input.chain];
+  const chainId = getChainId(input.chain);
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -873,7 +873,7 @@ const sourceFile = z.object({
 }).strict();
 
 const scanRequest = z.object({
-  chain: z.enum(["ethereum", "bsc", "base"]),
+  chain: z.enum(SUPPORTED_CHAIN_IDS),
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/, "Invalid EVM address"),
   reason: z.enum(["manual", "deployment", "rescan"]).default("manual"),
   compilerVersion: z.string().max(80).optional(),
@@ -900,7 +900,7 @@ const scanRequest = z.object({
 
 app.post("/api/v1/contracts/:chainId/:address/source-scan", async (request, reply) => {
   const params = z.object({
-    chainId: z.coerce.number().int().refine(value => [1, 56, 8453].includes(value)),
+    chainId: z.coerce.number().int().refine(value => SUPPORTED_CHAINS.some(chain => chain.chainId === value)),
     address: z.string().regex(/^0x[a-fA-F0-9]{40}$/)
   }).safeParse(request.params);
   if (!params.success) return reply.code(400).send({ error: "Invalid contract identifier" });
@@ -994,7 +994,7 @@ const customRuleSchema = z.object({
 }).strict();
 
 const customRuleTestRequest = z.object({
-  chain: z.enum(["ethereum", "bsc", "base"]),
+  chain: z.enum(SUPPORTED_CHAIN_IDS),
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
   compilerVersion: z.string().max(80).optional(),
   contractName: z.string().max(180).optional(),
@@ -1126,7 +1126,7 @@ app.get("/api/v1/custom-rules/:ruleKey/tests", async (request, reply) => {
 });
 
 const fuzzTaskRequest = z.object({
-  chain:z.enum(["ethereum","bsc","base"]),
+  chain:z.enum(SUPPORTED_CHAIN_IDS),
   address:z.string().regex(/^0x[a-fA-F0-9]{40}$/),
   contractName:z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,79}$/).max(80),
   compilerVersion:z.string().max(80).default("0.8.30"),
