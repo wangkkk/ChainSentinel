@@ -6,8 +6,8 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
-- 本轮代码提交：`cbfa2b6ec10fa3c52543b93d7e0bdc0f9d4bb1e1`
-- 对应完整 CI：[#605](https://github.com/wangkkk/ChainSentinel/actions/runs/49988681898)，已完成但失败；只读主网 smoke、镜像构建、认证权限和 Runner 输入校验通过，Foundry/Echidna E2E 发现 Python 函数名与局部变量冲突，已定位并修复。
+- 本轮验证基线：`8b2463ce92185bda6030c368722ec5eb7730211f`
+- 对应完整 CI：[#606](https://github.com/wangkkk/ChainSentinel/actions/runs/49989943799)，已完成但失败；只读主网 smoke、镜像构建、API/Web 构建、认证权限和 Runner 单测通过。Foundry 已完成；Echidna 2.4 将诊断日志与 JSON campaign 写入 stderr，而 Runner 只解析 stdout，导致成功 campaign 被误判为无效 JSON。本轮已修正解析与完成状态判定，待新 CI 复验。
 - 本文件和 Skill 的本次更新为文档范围，不改变代码验证基线。
 - 不修改或合并 `main`。
 - 四项明确延期：多用户数据隔离、联系人管理、人工漏洞披露审批、通知投递状态跟踪。除非项目所有者明确改变决定，否则不得开发。
@@ -41,13 +41,13 @@
 
 - 既往 CI #597 已通过 API/Web 类型检查与构建、API/PostgreSQL 集成测试、Scanner/Runner 单测、Wake/Mythril/Slither 镜像构建及真实容器 smoke、认证/RBAC E2E、Fuzz 输入校验；但在 Foundry/Echidna E2E 阶段失败。
 - CI #602 的 Foundry 离线编译已成功；随后 Echidna 因目标合约位于 test/ 而报告 contract not found。目标合约现已放入 src/ 并增加 API/Runner 校验；Forge 结果解析已修复。
-- CI #605 进一步暴露 Runner 中 has_echidna_property 函数与同名局部布尔变量冲突，触发 UnboundLocalError 并导致 Runner HTTP 500。已将 helper 改名为 _has_echidna_property，并同步回归测试；等待下一轮 CI 复验。
+- CI #605 暴露 Runner 中 helper 与同名局部变量冲突，已修复。CI #606 又暴露 Echidna 2.4 将 JSON campaign 输出写在 stderr（前面带运行日志），而 Runner 只解析 stdout；本轮已增加混合输出 JSON 提取、campaign success 校验和完整 API 路径回归测试，等待 CI 复验。
 - 七条 EVM 主网只读 RPC smoke 曾通过；该测试只验证 chain ID 和区块高度，不代表 trace、源码供应商或长时间运行已经通过。
 - CI #602 正在验证当前代码提交，须检查完整 jobs 和失败日志，不能只看启动状态或单元测试结果。
 
 ## 当前未完成且仍在本项目范围内
 
-1. 等待 CI #605 完整结束，修复所有失败；尤其确认 Foundry/Echidna 0.8.17 E2E、历史发现中的 proxy history、六种 AST matcher 的测试。
+1. 验证本轮 Echidna stderr JSON 解析与 0.8.17 Foundry/Echidna 完整 E2E；再检查代理历史、六种 AST matcher 和其它完整 CI 步骤。
 2. 深化代理升级历史 E2E：覆盖 Diamond 部分 loupe 响应、实现地址变更、facet 增删/选择器变化、重复观测去重和异常 RPC 数据；当前 UI 已接入历史详情。
 3. 完成安全、性能、并发、压力和长期运行测试。
 4. 完成真实 RPC/Explorer 供应商兼容性验证；CI 主网 smoke 不等于完整 trace 验证。

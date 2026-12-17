@@ -82,3 +82,9 @@ For each functional slice:
 5. Commit to `develop` with a descriptive message.
 6. Inspect the exact commit's CI jobs and logs. Do not merge to `main` without explicit instruction.
 7. Leave an accurate continuation note with current HEAD, CI run, completed work, and the next concrete task.
+
+
+## Fuzz Runner / Echidna output contract
+- Echidna 2.4 may emit diagnostic lines and its JSON campaign on stderr rather than stdout. Parse both streams and extract a complete campaign object; do not treat non-empty stderr alone as a failure.
+- A campaign that reaches `testLimit` or its configured timeout can finish successfully while individual properties still carry status `fuzzing`. Determine campaign completion from campaign-level `success` / `error` fields and process exit code. Only `solved` indicates a falsified property; an `error` status is an execution error, not automatically a vulnerability finding.
+- Cover mixed log+JSON stderr and the full Runner API path in regression tests. Do not mark Foundry/Echidna complete until CI E2E passes.

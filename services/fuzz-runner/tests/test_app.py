@@ -164,3 +164,64 @@ def test_does_not_accept_an_echidna_property_only_under_test():
     request = runner.FuzzRequest(**body)
     assert runner.find_echidna_contract(request) == "src/EchidnaCounter.sol"
     assert not runner._has_echidna_property(request)
+
+
+def test_extracts_only_falsified_echidna_properties_as_findings():
+    findings = runner._echidna_findings({"tests": [
+        {"name": "echidna_ok", "status": "passed"},
+        {"name": "echidna_running", "status": "fuzzing"},
+        {"name": "echidna_error", "status": "error", "error": "execution failed"},
+        {"name": "echidna_broken", "status": "solved", "error": "counterexample"},
+    ]})
+    assert len(findings) == 1
+    assert findings[0]["title"] == "Echidna property failed: echidna_broken"
+
+
+def test_parses_echidna_json_after_stderr_diagnostics():
+    import json
+
+    payload = {
+        "coverage": {}, "error": None, "seed": 7, "success": True,
+        "tests": [{
+            "contract": "", "error": None, "events": [],
+            "name": "echidna_count_nonnegative", "reason": None,
+            "status": "fuzzing", "transactions": None, "type": "property",
+        }],
+    }
+    diagnostics = "[Worker 0] Test limit reached. Stopping.\\n"
+    parsed = runner._echidna_json_output("", diagnostics + json.dumps(payload))
+    assert parsed == payload
+
+
+def test_echidna_completed_campaign_accepts_fuzzing_property_status(monkeypatch):
+    import json
+
+    monkeypatch.setattr(runner.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(runner, "_prepare_solc", lambda root, version: None)
+    echidna_payload = {
+        "coverage": {}, "error": None, "seed": 7, "success": True,
+        "tests": [{
+            "contract": "", "error": None, "events": [],
+            "name": "echidna_count_nonnegative", "reason": None,
+            "status": "fuzzing", "transactions": None, "type": "property",
+        }],
+    }
+
+    def fake_run(command, root, timeout, compiler_version):
+        if command[0] == "/usr/bin/forge":
+            return 0, json.dumps({
+                "test/Counter.t.sol:CounterTest": {
+                    "test_results": {"test_increment()": {"status": "Success"}}
+                }
+            }), "", 10
+        return 0, "", "[Worker 0] Test limit reached. Stopping.\\n" + json.dumps(echidna_payload), 100
+
+    monkeypatch.setattr(runner, "_run", fake_run)
+    response = client.post("/api/v1/run", json=request_body())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "completed"
+    assert result["engines"][0]["status"] == "completed"
+    assert result["engines"][1]["status"] == "completed"
+    assert result["engines"][1]["summary"]["success"] is True
+    assert result["findings"] == []

@@ -148,6 +148,30 @@ def _json_output(stdout: str):
         return None
 
 
+def _echidna_json_output(stdout: str, stderr: str) -> dict | None:
+    """Find Echidna's JSON campaign even when its logger writes it to stderr."""
+    decoder = json.JSONDecoder()
+    for stream in (stdout, stderr):
+        direct = _json_output(stream)
+        if isinstance(direct, dict) and isinstance(direct.get("tests"), list):
+            return direct
+        candidates = []
+        for index, char in enumerate(stream):
+            if char != "{":
+                continue
+            try:
+                payload, _ = decoder.raw_decode(stream[index:])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and isinstance(payload.get("tests"), list) and (
+                "success" in payload or "error" in payload
+            ):
+                candidates.append(payload)
+        if candidates:
+            return candidates[-1]
+    return None
+
+
 def _foundry_findings(payload: dict) -> list[dict]:
     """Read both Forge's current per-suite JSON and older wrapped summaries."""
     findings = []
@@ -200,7 +224,7 @@ def _has_echidna_property(request: FuzzRequest) -> bool:
 def _echidna_findings(payload: dict) -> list[dict]:
     findings = []
     for item in payload.get("tests", []):
-        if item.get("status") in ("solved", "error"):
+        if isinstance(item, dict) and item.get("status") == "solved":
             findings.append({
                 "engine": "echidna", "ruleId": "echidna-property-failed",
                 "title": "Echidna property failed: " + str(item.get("name", "unknown")),
@@ -292,20 +316,38 @@ def run_fuzz(request: FuzzRequest):
                 [echidna, ".", "--contract", request.contract_name, "--config", str(root / "echidna.yaml")],
                 root, request.timeout_seconds + 15, compiler
             )
-            parsed = _json_output(stdout)
-            if parsed is None or not isinstance(parsed, dict):
+            parsed = _echidna_json_output(stdout, stderr)
+            if parsed is None:
+                output = "\\n".join(part for part in (stderr, stdout) if part)
                 engines.append({"engine": "echidna", "status": "failed", "duration_ms": duration,
-                                "findings": [], "error": (stderr or stdout or "Echidna returned invalid JSON")[-3000:]})
+                                "findings": [], "error": (output or "Echidna returned invalid JSON")[-3000:]})
                 errors.append("echidna_output_invalid")
             else:
                 current = _echidna_findings(parsed)
                 findings.extend(current)
-                if code != 0 and not current:
+                campaign_error = parsed.get("error")
+                test_errors = [
+                    item for item in parsed.get("tests", [])
+                    if isinstance(item, dict) and item.get("status") == "error"
+                ]
+                campaign_failed = (
+                    bool(campaign_error) or bool(test_errors) or
+                    (parsed.get("success") is False and not current) or
+                    (code != 0 and not current)
+                )
+                if campaign_failed:
+                    detail = campaign_error or (
+                        "Echidna property execution error: " + json.dumps(test_errors[:5], ensure_ascii=False)
+                        if test_errors else stderr or "Echidna campaign did not complete successfully"
+                    )
                     engines.append({"engine": "echidna", "status": "failed", "duration_ms": duration,
-                                    "findings": [], "summary": parsed, "exit_code": code,
-                                    "error": (stderr or "Echidna exited unsuccessfully without property-failure evidence")[-3000:]})
+                                    "findings": current, "summary": parsed, "exit_code": code,
+                                    "error": str(detail)[-3000:]})
                     errors.append("echidna_execution_failed")
                 else:
+                    # Echidna 2.4 can leave a property in "fuzzing" when a campaign
+                    # ends normally at testLimit/timeout. Campaign success and the
+                    # process exit code determine completion, not that property label.
                     engines.append({"engine": "echidna", "status": "completed", "duration_ms": duration,
                                     "findings": current, "summary": parsed, "exit_code": code})
         else:
