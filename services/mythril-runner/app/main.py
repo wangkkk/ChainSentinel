@@ -15,6 +15,8 @@ ENGINE_VERSION = os.getenv("MYTHRIL_VERSION", "0.24.8")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
 TIMEOUT_SECONDS = int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
+MAX_FILE_SIZE_BYTES = 256 * 1024 * 1024
+MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
 def normalize_solc_version(value: str | None) -> str | None:
     if not value:
