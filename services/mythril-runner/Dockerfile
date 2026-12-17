@@ -2,6 +2,7 @@ FROM python:3.10-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTEST_ADDOPTS="-p no:cacheprovider" \
     HOME=/home/mythril \
     SOLC_SELECT_HOME=/home/mythril/.solc-select \
     MPLCONFIGDIR=/tmp/matplotlib
