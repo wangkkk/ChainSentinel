@@ -108,3 +108,30 @@ test("detects EIP-2535 Diamond facets and their function selectors", async () =>
     ]
   });
 });
+
+
+test("keeps partial Diamond results without marking the facet set complete", async () => {
+  const fake: ReadOnlyRpc = {
+    async call<T>(method: string, params: unknown[]): Promise<T> {
+      if (method === "eth_getStorageAt") return zeroWord as T;
+      if (method === "eth_getCode") return "0x60006000" as T;
+      if (method === "eth_call") {
+        const data = (params[0] as { data: string }).data;
+        if (data === "0x52ef6b2c") return abiAddressArray([facetA, facetB]) as T;
+        if (data.startsWith("0xadfca15e") && data.endsWith(facetA.slice(2))) {
+          return abiBytes4Array(["0x12345678"]) as T;
+        }
+        throw new Error("temporary facet RPC failure");
+      }
+      throw new Error("unexpected RPC request");
+    }
+  };
+  const result = await detectProxy(fake, proxy);
+  assert.deepEqual(result, {
+    type: "diamond",
+    implementationAddress: null,
+    beaconAddress: null,
+    complete: false,
+    facets: [{ address: facetA, selectors: ["0x12345678"] }]
+  });
+});
