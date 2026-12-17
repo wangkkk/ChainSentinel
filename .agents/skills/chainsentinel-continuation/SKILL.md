@@ -54,7 +54,7 @@ Use the actual repository and `docs/feature-status.md` as the source of truth. C
    - Run full Docker Compose E2E for auth/RBAC, scanning, history discovery, continuous monitoring, custom rules, Foundry/Echidna, triage, and backup/restore.
    - Fix all failures at their root cause and update status docs only after verified results.
 2. **Proxy coverage**
-   - EIP-2535 Diamond loupe/facet discovery is implemented: facet addresses and selectors are persisted, and each facet is queued for source retrieval. Verify the current HEAD with tests.
+   - EIP-2535 Diamond loupe/facet discovery is implemented: facet addresses and selectors are persisted, each facet is queued for source retrieval, and stale proxy target relations are removed on re-detection. Verify the current HEAD with tests.
    - Continue expanding proxy upgrade history, stale-facet cleanup, and adversarial/malformed loupe-response tests.
 3. **Vulnerability analysis**
    - Expand custom AST matcher coverage and rule lifecycle tests.

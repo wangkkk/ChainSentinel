@@ -6,7 +6,7 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
-- 当前 HEAD：`a4eac60bc0c1bfb2f8c3411dec6a6df255e8e917`
+- 当前 HEAD：`e4f24acf9ad9320566119163cf1160377a7fcd49`
 - 本轮没有修改或合并 `main`。
 - 必须继续遵守三个排除项：联系人管理、人工漏洞披露审批、通知投递状态跟踪。
 
@@ -35,9 +35,9 @@
 
 ## 最新验证状态
 
-- 最新 CI：[#599](https://github.com/wangkkk/ChainSentinel/actions/runs/49959983299)，HEAD：`a4eac60bc0c1bfb2f8c3411dec6a6df255e8e917`。
-- 已通过：API typecheck/build、Web typecheck/build、API 单元与 PostgreSQL 集成测试、Scanner 测试、隔离 Runner 单测、Python 语法和运维 Shell 校验。
-- 当前已通过 API typecheck，正在执行 API build；之后还需验证 API/DB 测试、Diamond facet 单测、Mythril/Slither/Fuzz 容器与完整 Compose E2E。
+- 最新 CI：[#599](https://github.com/wangkkk/ChainSentinel/actions/runs/49959983299)，正在验证 Diamond 与编译器矩阵；当前 HEAD 为 `e4f24acf9ad9320566119163cf1160377a7fcd49`，该 CI 对应前一提交 `a4eac60`。
+- 已通过：API typecheck/build、Web typecheck/build、API 单元与 PostgreSQL 集成测试、Scanner 测试、隔离 Runner 单测、Python 语法和运维 Shell 校验；七链主网只读 RPC smoke 通过。
+- 当前 CI 已通过 API/前端构建、API/DB 测试、Scanner/Runner 单测、Wake 镜像构建；正在执行 Mythril 镜像构建，之后还需验证 Wake/Slither 真实容器 smoke、Foundry/Echidna 和完整 Compose E2E。
 - 七条链的只读 RPC smoke 已在前一轮 CI 成功；本轮仍会重复验证。
 
 ## 仍待完成或深化
