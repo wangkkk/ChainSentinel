@@ -5,6 +5,7 @@ import { Redis } from "ioredis";
 import { config } from "./config.js";
 import { closeDatabase, db, migrate } from "./database.js";
 import { buildContractsWorkbook } from "./export-workbook.js";
+import { shouldRemoveOrphanExport } from "./export-retention.js";
 
 interface ExportJob { exportId: string }
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null, enableReadyCheck: true });
@@ -16,10 +17,18 @@ async function cleanupExpired(): Promise<void> {
   for (const row of expired.rows) await unlink(path.join(config.EXPORTS_DIR,`${row.id}.xlsx`)).catch(() => undefined);
   await db.query("UPDATE export_jobs SET status='expired',file_size=NULL,updated_at=NOW() WHERE status='completed' AND expires_at<=NOW()");
   const files = await readdir(config.EXPORTS_DIR).catch(() => []);
-  const known = await db.query("SELECT id FROM export_jobs WHERE status='completed' AND expires_at>NOW()");
+  // Keep queued/running files even when a long export crosses its expiry
+  // boundary. Completed files are retained only until their download expiry.
+  const known = await db.query(
+    "SELECT id FROM export_jobs WHERE status IN ('queued','running') OR (status='completed' AND expires_at>NOW())"
+  );
   const keep = new Set(known.rows.map((row) => `${row.id}.xlsx`));
-  for (const file of files) if (file.endsWith(".xlsx") && !keep.has(file)) {
-    await unlink(path.join(config.EXPORTS_DIR,file)).catch(() => undefined);
+  const now = Date.now();
+  for (const file of files) {
+    const filePath = path.join(config.EXPORTS_DIR,file);
+    const metadata = await stat(filePath).catch(() => null);
+    if (!metadata?.isFile() || !shouldRemoveOrphanExport(file,metadata.mtimeMs,now,keep)) continue;
+    await unlink(filePath).catch(() => undefined);
   }
 }
 
@@ -32,12 +41,16 @@ cleanupTimer.unref();
 const worker = new Worker<ExportJob>(config.EXPORT_QUEUE_NAME, async (job) => {
   const { exportId } = job.data;
   const current = await db.query("SELECT chain_id,status,expires_at FROM export_jobs WHERE id=$1",[exportId]);
-  if (!current.rowCount || current.rows[0].status === "expired") return;
+  if (!current.rowCount || ["completed","expired"].includes(current.rows[0].status)) return;
   if (new Date(current.rows[0].expires_at).getTime() <= Date.now()) {
-    await db.query("UPDATE export_jobs SET status='expired',updated_at=NOW() WHERE id=$1",[exportId]);
+    await db.query("UPDATE export_jobs SET status='expired',file_size=NULL,updated_at=NOW() WHERE id=$1",[exportId]);
     return;
   }
-  await db.query("UPDATE export_jobs SET status='running',error=NULL,updated_at=NOW() WHERE id=$1",[exportId]);
+  const started = await db.query(
+    "UPDATE export_jobs SET status='running',error=NULL,updated_at=NOW() WHERE id=$1 AND status IN ('queued','running','failed') AND expires_at>NOW() RETURNING id",
+    [exportId]
+  );
+  if (!started.rowCount) return;
   try {
     await cleanupExpired();
     const chainId = current.rows[0].chain_id === null ? null : Number(current.rows[0].chain_id);
@@ -45,8 +58,17 @@ const worker = new Worker<ExportJob>(config.EXPORT_QUEUE_NAME, async (job) => {
     const filePath = path.join(config.EXPORTS_DIR,`${exportId}.xlsx`);
     await writeFile(filePath,workbook,{flag:"wx"});
     const file = await stat(filePath);
-    await db.query("UPDATE export_jobs SET status='completed',file_size=$2,error=NULL,updated_at=NOW() WHERE id=$1",
-      [exportId,file.size]);
+    const completed = await db.query(
+      "UPDATE export_jobs SET status='completed',file_size=$2,error=NULL,updated_at=NOW() WHERE id=$1 AND status='running' AND expires_at>NOW() RETURNING id",
+      [exportId,file.size]
+    );
+    if (!completed.rowCount) {
+      await unlink(filePath).catch(() => undefined);
+      await db.query(
+        "UPDATE export_jobs SET status='expired',file_size=NULL,updated_at=NOW() WHERE id=$1 AND status='running' AND expires_at<=NOW()",
+        [exportId]
+      );
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await db.query("UPDATE export_jobs SET status='failed',error=$2,updated_at=NOW() WHERE id=$1",
