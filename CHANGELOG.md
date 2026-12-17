@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 修复 Foundry/Echidna Fuzz E2E 的离线编译失败：Foundry 配置改用请求隔离的 solc-select 编译器包装器绝对路径，避免 CryticCompile/Forge 在 offline 模式下尝试联网安装已预装的 Solidity 版本；增加配置回归测试。
+
+## Unreleased
+
 - 自定义 AST 规则新增状态变量可见性和可变性匹配器，覆盖 public/internal/private 以及 constant/immutable/mutable 声明，并补充 schema、执行器和端到端单元测试。
 
 ## Unreleased

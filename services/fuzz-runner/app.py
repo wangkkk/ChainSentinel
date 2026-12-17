@@ -119,6 +119,28 @@ def _prepare_solc(root: Path, compiler_version: str) -> None:
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout or "solc-select failed")[-2000:])
 
+
+def write_runner_configs(root: Path, request: FuzzRequest, compiler: str, solc_path: str) -> None:
+    """Write locked-down project configs that use the request-local compiler wrapper.
+
+    Foundry's version-string setting delegates compiler installation to svm. That
+    fails in offline runner containers even though the requested solc is preinstalled.
+    Pointing Foundry at solc-select's wrapper keeps compilation offline and request-local.
+    """
+    (root / "foundry.toml").write_text(
+        '[profile.default]\nsrc = "src"\ntest = "test"\nout = "out"\ncache_path = "cache"\n'
+        'libs = []\nsolc = "' + str(Path(solc_path).resolve()) + '"\nauto_detect_solc = false\noffline = true\n'
+        'ffi = false\nfs_permissions = []\nfuzz.runs = 256\ninvariant.runs = 128\ninvariant.depth = 32\n',
+        encoding="utf-8"
+    )
+    (root / "echidna.yaml").write_text(
+        'testMode: "property"\ntestLimit: ' + str(request.test_limit) +
+        '\nseqLen: ' + str(request.seq_len) +
+        '\nshrinkLimit: 1000\nstopOnFail: true\nworkers: 1\ncoverage: false\n'
+        'allowFFI: false\nformat: "json"\nquiet: true\ntimeout: ' + str(request.timeout_seconds) + '\n',
+        encoding="utf-8"
+    )
+
 def _json_output(stdout: str):
     try:
         return json.loads(stdout)
@@ -194,19 +216,7 @@ def run_fuzz(request: FuzzRequest):
 
         # Always replace project configuration so uploaded files cannot enable FFI,
         # network access, external filesystem access, or unbounded test settings.
-        (root / "foundry.toml").write_text(
-            '[profile.default]\nsrc = "src"\ntest = "test"\nout = "out"\ncache_path = "cache"\n'
-            'libs = []\nsolc = "' + compiler + '"\nauto_detect_solc = false\noffline = true\n'
-            'ffi = false\nfs_permissions = []\nfuzz.runs = 256\ninvariant.runs = 128\ninvariant.depth = 32\n',
-            encoding="utf-8"
-        )
-        (root / "echidna.yaml").write_text(
-            'testMode: "property"\ntestLimit: ' + str(request.test_limit) +
-            '\nseqLen: ' + str(request.seq_len) +
-            '\nshrinkLimit: 1000\nstopOnFail: true\nworkers: 1\ncoverage: false\n'
-            'allowFFI: false\nformat: "json"\nquiet: true\ntimeout: ' + str(request.timeout_seconds) + '\n',
-            encoding="utf-8"
-        )
+        write_runner_configs(root, request, compiler, solc)
 
         has_foundry_tests = any(
             item.path.lower().startswith("test/") and item.path.lower().endswith((".sol", ".t.sol"))

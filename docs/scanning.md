@@ -34,7 +34,11 @@ Wake 作为第二套静态分析引擎独立运行，结果转换为统一 Findi
 
 ### Mythril
 
-Mythril 用于 `deep` 分析配置，通过符号执行补充静态分析。当前使用 Mythril 0.24.8 和独立 Python 3.10 Runner，默认不启动。符号执行资源开销较高，执行时间和容器资源均有限制。
+Mythril 用于 `deep` 分析配置，通过符号执行补充静态分析。当前使用 Mythril 0.24.8 和独立 Python 3.10 Runner，默认不启动。符号执行资源开销较高，执行时间和容器资源均有限制。Runner 对分析输出和临时文件分别设置大小上限，并在请求级选择 Solidity 编译器。
+
+### Foundry / Echidna
+
+Fuzz Worker 将异步任务交给独立 Fuzz Runner，分别执行 Foundry 单元测试和 Echidna 属性测试。每个任务使用独立工作目录和 solc-select 状态目录，共享镜像内预装的只读编译器文件。Foundry 配置使用请求本地 solc-select 包装器的绝对路径，避免 CryticCompile 在离线容器中调用 svm 联网下载编译器。FFI、文件系统权限和外网访问均关闭，CPU、内存、进程数、输出大小和运行时间均受限。
 
 ### 自定义 AST 规则
 
@@ -42,6 +46,10 @@ Mythril 用于 `deep` 分析配置，通过符号执行补充静态分析。当�
 
 - `member_access`：匹配 `tx.origin`、`block.timestamp` 等成员访问。
 - `function_call`：匹配 `delegatecall`、`selfdestruct`、`call` 等函数调用。
+- `function_visibility`：匹配函数的 public、external、internal、private 可见性。
+- `modifier_usage`：匹配函数是否使用指定 modifier。
+- `state_variable_visibility`：匹配状态变量的 public、internal、private 可见性。
+- `state_variable_mutability`：匹配状态变量的 constant、immutable、mutable 属性。
 
 启用的规则会随 Worker 领取扫描任务时加载，并作为独立的 `custom-rules` 引擎结果保存。规则定义、API 和限制见[自定义漏洞规则](custom-rules.md)。
 

@@ -94,3 +94,16 @@ def test_solc_selection_is_isolated_per_request(tmp_path, monkeypatch):
     assert calls[0][1]["SOLC_SELECT_HOME"] != calls[1][1]["SOLC_SELECT_HOME"]
     assert (first / ".solc-select" / "artifacts").is_symlink()
     assert (second / ".solc-select" / "artifacts").is_symlink()
+
+
+def test_runner_config_uses_preinstalled_solc_path_for_offline_echidna(tmp_path):
+    request = runner.FuzzRequest(**request_body())
+    runner.write_runner_configs(tmp_path, request, "0.8.30", "/opt/fuzz-venv/bin/solc")
+    foundry = (tmp_path / "foundry.toml").read_text()
+    echidna = (tmp_path / "echidna.yaml").read_text()
+    assert 'solc = "/opt/fuzz-venv/bin/solc"' in foundry
+    assert 'solc = "0.8.30"' not in foundry
+    assert "offline = true" in foundry
+    assert "ffi = false" in foundry
+    assert "fs_permissions = []" in foundry
+    assert "allowFFI: false" in echidna
