@@ -680,11 +680,17 @@ app.get("/api/v1/contracts", async (request, reply) => {
        COUNT(DISTINCT cd.id)::int AS deployment_count,
        MAX(cd.block_number) AS latest_deployment_block,
        COUNT(DISTINCT st.id)::int AS scan_count,
-       COUNT(DISTINCT v.id)::int AS finding_count
+       COUNT(DISTINCT v.id)::int AS finding_count,
+       MAX(proxy.proxy_type) AS proxy_type,
+       COALESCE(MAX(proxy.target_count),0)::int AS proxy_target_count
      FROM contracts c
      LEFT JOIN contract_deployments cd ON cd.contract_id=c.id
      LEFT JOIN scan_tasks st ON st.contract_id=c.id
      LEFT JOIN vulnerabilities v ON v.contract_id=c.id
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*)::int AS target_count, MIN(proxy_type) AS proxy_type
+       FROM contract_proxy_relations r WHERE r.proxy_contract_id=c.id
+     ) proxy ON TRUE
      WHERE ($1::bigint IS NULL OR c.chain_id=$1)
        AND ($2::text IS NULL OR c.address ILIKE '%' || $2 || '%')
        AND ($3::boolean IS NULL OR c.is_verified=$3)
@@ -710,7 +716,7 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
   );
   if (!contract.rowCount) return reply.code(404).send({ error: "Contract not found" });
   const contractId = contract.rows[0].id;
-  const [deployments, scans, findings, proxyRelations] = await Promise.all([
+  const [deployments, scans, findings, proxyRelations, proxyFacets] = await Promise.all([
     db.query(
       `SELECT transaction_hash,block_number,transaction_index,creator_address,creation_method,
               runtime_code_hash,discovered_by,created_at
@@ -739,9 +745,14 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
        WHERE proxy_contract_id=$1 OR implementation_contract_id=$1
        ORDER BY detected_at DESC`,
       [contractId]
+    ),
+    db.query(
+      `SELECT TRIM(facet_address) AS facet_address,function_selectors,detected_at
+       FROM contract_proxy_facets WHERE proxy_contract_id=$1 ORDER BY facet_address`,
+      [contractId]
     )
   ]);
-  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows } };
+  return { data: { contract: contract.rows[0], deployments: deployments.rows, scans: scans.rows, findings: findings.rows, proxyRelations: proxyRelations.rows, proxyFacets: proxyFacets.rows } };
 });
 
 const findingListQuery = z.object({
