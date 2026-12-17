@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import sys
 
 from fastapi.testclient import TestClient
@@ -162,8 +163,4 @@ def test_does_not_accept_an_echidna_property_only_under_test():
     })
     request = runner.FuzzRequest(**body)
     assert runner.find_echidna_contract(request) == "src/EchidnaCounter.sol"
-    assert not any(
-        item.path.lower().startswith("src/") and
-        __import__("re").search(r"function\\s+echidna_[A-Za-z0-9_]*\\s*\\(", item.content)
-        for item in request.files
-    )
+    assert not runner.has_echidna_property(request)
