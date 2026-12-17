@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 修复 Foundry/Echidna Runner 多版本编译器选择：每个任务使用独立 solc-select 状态目录，共享只读预装二进制，避免并发任务切换全局编译器造成交叉污染；扩展健康检查并增加非默认编译器 E2E。
+
+## Unreleased
+
 - 新增 EIP-2535 Diamond loupe/facet 检测，解析 facet 地址和函数选择器，持久化代理关系并自动加入 facet 源码采集队列。
 
 ## Unreleased
