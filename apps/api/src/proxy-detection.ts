@@ -1,4 +1,8 @@
-export type ProxyType = "eip1967" | "beacon" | "minimal-proxy";
+export type ProxyFacet = { address: string; selectors: string[] };
+
+export type ProxyInfo =
+  | { type: "eip1967" | "beacon" | "minimal-proxy"; implementationAddress: string; beaconAddress: string | null }
+  | { type: "diamond"; implementationAddress: null; beaconAddress: null; facets: ProxyFacet[] };
 
 export interface ProxyInfo {
   type: ProxyType;
@@ -13,11 +17,83 @@ export interface ReadOnlyRpc {
 const IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 const BEACON_SLOT = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50";
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const DIAMOND_FACET_ADDRESSES = "0x52ef6b2c";
+const DIAMOND_FACET_SELECTORS = "0xadfca15e";
 
 function addressFromWord(value: unknown): string | null {
   if (typeof value !== "string" || !/^0x[0-9a-f]{64}$/i.test(value)) return null;
   const address = `0x${value.slice(-40)}`.toLowerCase();
   return address === ZERO_ADDRESS ? null : address;
+}
+
+
+function abiWord(data: string, index: number): string | null {
+  if (!/^0x(?:[0-9a-f]{64})+$/i.test(data)) return null;
+  const word = data.slice(2 + index * 64, 2 + (index + 1) * 64);
+  return word.length === 64 ? word : null;
+}
+
+function dynamicArrayOffset(data: string): { start: number; length: number } | null {
+  const offsetWord = abiWord(data, 0);
+  if (!offsetWord) return null;
+  const offset = Number(BigInt("0x" + offsetWord));
+  if (!Number.isSafeInteger(offset) || offset < 32 || offset % 32 !== 0) return null;
+  const lengthWord = abiWord(data, offset / 32);
+  if (!lengthWord) return null;
+  const length = Number(BigInt("0x" + lengthWord));
+  if (!Number.isSafeInteger(length) || length < 0 || length > 256) return null;
+  return { start: offset / 32 + 1, length };
+}
+
+function decodeAddressArray(data: string): string[] | null {
+  const array = dynamicArrayOffset(data);
+  if (!array) return null;
+  const addresses: string[] = [];
+  for (let i = 0; i < array.length; i++) {
+    const word = abiWord(data, array.start + i);
+    const address = word ? addressFromWord("0x" + word) : null;
+    if (!address) return null;
+    addresses.push(address);
+  }
+  return addresses;
+}
+
+function decodeBytes4Array(data: string): string[] | null {
+  const array = dynamicArrayOffset(data);
+  if (!array) return null;
+  const selectors: string[] = [];
+  for (let i = 0; i < array.length; i++) {
+    const word = abiWord(data, array.start + i);
+    if (!word) return null;
+    const selector = "0x" + word.slice(0, 8).toLowerCase();
+    if (selector !== "0x00000000") selectors.push(selector);
+  }
+  return selectors;
+}
+
+async function detectDiamond(rpc: ReadOnlyRpc, proxy: string): Promise<ProxyInfo | null> {
+  try {
+    const encoded = await rpc.call<string>("eth_call", [
+      { to: proxy, data: DIAMOND_FACET_ADDRESSES }, "latest"
+    ]);
+    const addresses = decodeAddressArray(encoded);
+    if (!addresses || addresses.length === 0) return null;
+    const facets: ProxyFacet[] = [];
+    for (const address of [...new Set(addresses)].slice(0, 128)) {
+      try {
+        const data = DIAMOND_FACET_SELECTORS + address.slice(2).padStart(64, "0");
+        const result = await rpc.call<string>("eth_call", [{ to: proxy, data: data }, "latest"]);
+        const selectors = decodeBytes4Array(result);
+        if (selectors && selectors.length) facets.push({ address: address, selectors: selectors });
+      } catch {
+        // Keep other readable facets when one facet call fails.
+      }
+    }
+    if (facets.length === 0) return null;
+    return { type: "diamond", implementationAddress: null, beaconAddress: null, facets: facets };
+  } catch {
+    return null;
+  }
 }
 
 export function minimalProxyImplementation(bytecode: string): string | null {
@@ -73,5 +149,5 @@ export async function detectProxy(rpc: ReadOnlyRpc, proxyAddress: string): Promi
   } catch {
     // Code retrieval can be unavailable on restricted RPC endpoints.
   }
-  return null;
+  return detectDiamond(rpc, proxy);
 }

@@ -68,3 +68,42 @@ test("continues when a provider disables storage reads", async () => {
   }, ["eth_getStorageAt"]), proxy);
   assert.equal(result, null);
 });
+
+
+const facetA = "0x4444444444444444444444444444444444444444";
+const facetB = "0x5555555555555555555555555555555555555555";
+const abiWordFor = (value: bigint) => value.toString(16).padStart(64, "0");
+const abiAddressArray = (addresses: string[]) => "0x" + abiWordFor(32n) + abiWordFor(BigInt(addresses.length))
+  + addresses.map(address => address.slice(2).padStart(64, "0")).join("");
+const abiBytes4Array = (selectors: string[]) => "0x" + abiWordFor(32n) + abiWordFor(BigInt(selectors.length))
+  + selectors.map(selector => selector.slice(2).padEnd(64, "0")).join("");
+
+test("detects EIP-2535 Diamond facets and their function selectors", async () => {
+  const fake: ReadOnlyRpc = {
+    async call<T>(method: string, params: unknown[]): Promise<T> {
+      if (method === "eth_getStorageAt") return zeroWord as T;
+      if (method === "eth_getCode") return "0x60006000" as T;
+      if (method === "eth_call") {
+        const data = (params[0] as { data: string }).data;
+        if (data === "0x52ef6b2c") return abiAddressArray([facetA, facetB]) as T;
+        if (data.startsWith("0xadfca15e")) {
+          const address = "0x" + data.slice(-40);
+          return (address === facetA
+            ? abiBytes4Array(["0x12345678", "0xabcdef01"])
+            : abiBytes4Array(["0xdeadbeef"])) as T;
+        }
+      }
+      throw new Error("unexpected RPC request");
+    }
+  };
+  const result = await detectProxy(fake, proxy);
+  assert.deepEqual(result, {
+    type: "diamond",
+    implementationAddress: null,
+    beaconAddress: null,
+    facets: [
+      { address: facetA, selectors: ["0x12345678", "0xabcdef01"] },
+      { address: facetB, selectors: ["0xdeadbeef"] }
+    ]
+  });
+});
