@@ -171,6 +171,7 @@ if (config.LIVE_MONITOR_ENABLED) {
   while (!stopping) {
     for (const chain of chains) {
       if (stopping) break;
+      if (getChainRpcUrls(chain.id).length === 0) continue;
       try {
         await processChain(chain);
       } catch (error) {
