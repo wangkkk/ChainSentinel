@@ -232,5 +232,12 @@ def test_fuzz_route_rejects_unbounded_or_unsupported_requests():
     body["test_limit"] = 1000000
     assert client.post("/api/v1/fuzz/run", json=body).status_code == 422
     body = valid_fuzz_payload()
-    body["compiler_version"] = "0.8.24"
+    body["compiler_version"] = "0.8.27"
     assert client.post("/api/v1/fuzz/run", json=body).status_code == 422
+
+
+def test_fuzz_request_accepts_supported_legacy_compiler():
+    body = valid_fuzz_payload()
+    body["compiler_version"] = "0.4.26"
+    response = client.post("/api/v1/fuzz/run", json=body)
+    assert response.status_code == 200
