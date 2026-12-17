@@ -76,34 +76,37 @@ async function detectAndStoreProxy(job: { contract_id: number; chain_id: number;
   const info = await detectProxy(rpc, String(job.address).trim());
   if (!info) return;
 
+  const targets = info.type === "diamond"
+    ? info.facets
+    : [{ address: info.implementationAddress, selectors: [] as string[] }];
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    const implementation = await client.query(
-      `INSERT INTO contracts(chain_id,address,is_verified)
-       VALUES($1,$2,FALSE)
-       ON CONFLICT(chain_id,address) DO UPDATE SET address=EXCLUDED.address
-       RETURNING id`,
-      [Number(job.chain_id), info.implementationAddress]
-    );
-    await client.query(
-      `INSERT INTO contract_proxy_relations(
-         chain_id,proxy_contract_id,implementation_contract_id,proxy_address,
-         implementation_address,proxy_type,beacon_address
-       ) VALUES($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT(chain_id,proxy_address,implementation_address) DO UPDATE SET
-         proxy_type=EXCLUDED.proxy_type,beacon_address=EXCLUDED.beacon_address,detected_at=NOW()`,
-      [Number(job.chain_id), Number(job.contract_id), implementation.rows[0].id,
-        String(job.address).trim().toLowerCase(), info.implementationAddress,
-        info.type, info.beaconAddress]
-    );
-    await client.query(
-      `INSERT INTO source_fetch_jobs(contract_id,chain_id,address,status)
-       VALUES($1,$2,$3,'queued') ON CONFLICT(contract_id) DO NOTHING`,
-      [implementation.rows[0].id, Number(job.chain_id), info.implementationAddress]
-    );
+    for (const target of targets) {
+      const implementation = await client.query(
+        "INSERT INTO contracts(chain_id,address,is_verified) VALUES($1,$2,FALSE) ON CONFLICT(chain_id,address) DO UPDATE SET address=EXCLUDED.address RETURNING id",
+        [Number(job.chain_id), target.address]
+      );
+      const relation = await client.query(
+        "INSERT INTO contract_proxy_relations(chain_id,proxy_contract_id,implementation_contract_id,proxy_address,implementation_address,proxy_type,beacon_address) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(chain_id,proxy_address,implementation_address) DO UPDATE SET proxy_type=EXCLUDED.proxy_type,beacon_address=EXCLUDED.beacon_address,detected_at=NOW() RETURNING id",
+        [Number(job.chain_id), Number(job.contract_id), implementation.rows[0].id,
+          String(job.address).trim().toLowerCase(), target.address, info.type,
+          info.type === "diamond" ? null : info.beaconAddress]
+      );
+      if (info.type === "diamond") {
+        await client.query(
+          "INSERT INTO contract_proxy_facets(relation_id,chain_id,proxy_contract_id,facet_contract_id,facet_address,function_selectors) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(relation_id) DO UPDATE SET function_selectors=EXCLUDED.function_selectors,detected_at=NOW()",
+          [relation.rows[0].id, Number(job.chain_id), Number(job.contract_id),
+            implementation.rows[0].id, target.address, target.selectors]
+        );
+      }
+      await client.query(
+        "INSERT INTO source_fetch_jobs(contract_id,chain_id,address,status) VALUES($1,$2,$3,'queued') ON CONFLICT(contract_id) DO NOTHING",
+        [implementation.rows[0].id, Number(job.chain_id), target.address]
+      );
+    }
     await client.query("COMMIT");
-    console.info("Proxy implementation discovered", job.address, info.type, info.implementationAddress);
+    console.info("Proxy targets discovered", job.address, info.type, targets.length);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
