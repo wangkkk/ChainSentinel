@@ -135,3 +135,31 @@ test("keeps partial Diamond results without marking the facet set complete", asy
     facets: [{ address: facetA, selectors: ["0x12345678"] }]
   });
 });
+
+
+test("rejects malformed ABI address words with non-zero high padding", async () => {
+  const malformed = "0x" + "1".repeat(24) + implementation.slice(2);
+  const result = await detectProxy(rpc({ eth_getStorageAt: malformed, eth_getCode: "0x60006000" }), proxy);
+  assert.equal(result, null);
+});
+
+test("recognizes EIP-1167 clones with appended immutable arguments", async () => {
+  const bytecode = `0x363d3d373d3d3d363d73${implementation.slice(2)}5af43d82803e903d91602b57fd5bf3aabbccdd`;
+  assert.equal(minimalProxyImplementation(bytecode), implementation);
+});
+
+test("rejects malformed bytes4 ABI words instead of accepting truncated selectors", async () => {
+  const fake: ReadOnlyRpc = {
+    async call<T>(method: string, params: unknown[]): Promise<T> {
+      if (method === "eth_getStorageAt") return zeroWord as T;
+      if (method === "eth_getCode") return "0x60006000" as T;
+      if (method === "eth_call") {
+        const data = (params[0] as { data: string }).data;
+        if (data === "0x52ef6b2c") return abiAddressArray([facetA]) as T;
+        if (data.startsWith("0xadfca15e")) return ("0x" + abiWordFor(32n) + abiWordFor(1n) + "12345678" + "f".repeat(56)) as T;
+      }
+      throw new Error("unexpected RPC request");
+    }
+  };
+  assert.equal(await detectProxy(fake, proxy), null);
+});

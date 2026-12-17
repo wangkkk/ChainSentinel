@@ -1,18 +1,29 @@
 # ChainSentinel 继续开发状态
 
-最后更新：2026-12-17
+最后更新：2026-12-17（本轮持续开发）
 
 ## 当前分支
 
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
-- 当前 HEAD：`e4f24acf9ad9320566119163cf1160377a7fcd49`
+- 开始本轮时 HEAD：`7d85a7c0da22af00214d361221b2fbb82b3b74b6`；本轮新提交完成后应以 GitHub `develop` 最新 HEAD 为准。
 - 本轮没有修改或合并 `main`。
 - 必须继续遵守三个排除项：联系人管理、人工漏洞披露审批、通知投递状态跟踪。
 
 完整跨会话开发规则见 [chainsentinel-continuation Skill](../.agents/skills/chainsentinel-continuation/SKILL.md)。
 
 ## 本轮新增实现
+
+### Mythril Runner
+
+- 修复超时环境变量在模块导入时固定读取的问题，改为运行时读取，并统一用于 CPU 资源限制、Mythril 参数和 subprocess 超时，避免容器环境设置与实际限制不一致。
+
+### 代理识别健壮性
+
+- 严格校验 ABI address word 的高位填充必须为零，拒绝畸形返回值。
+- 严格校验 bytes4 数组的 ABI 右侧填充，去重重复 selector。
+- 识别 EIP-1167 最小代理运行时代码末尾附加 immutable arguments 的变体。
+- 增加畸形 RPC 返回值与 immutable args 回归测试。
 
 ### 多链与编译器
 

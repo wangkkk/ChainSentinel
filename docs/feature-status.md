@@ -19,7 +19,7 @@
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
 | 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height；多 RPC 故障切换和节点级限速已加入 |
 | Sourcify / Etherscan 源码采集 | 已实现 | API 适配器单元测试；自动批量 outbox 以 Etherscan 为主 |
-| 代理识别 | 已实现，待 CI 验证 | EIP-1967、Beacon、EIP-1167、EIP-2535 Diamond facet/loupe；保存 facet 地址与函数选择器并进入源码采集，重检时清理过期目标 |
+| 代理识别 | 已实现，待 CI 验证 | EIP-1967、Beacon、EIP-1167（含附加 immutable arguments）、EIP-2535 Diamond facet/loupe；严格校验 ABI 地址填充和 bytes4 编码，去重 selector；保存 facet 地址与函数选择器并进入源码采集，重检时清理过期目标 |
 | 合约档案、扫描列表、全局漏洞列表和统计 API | 已实现 | 合约列表、详情、统计 E2E；列表筛选 API 已加入 |
 | 同步 XLSX 导出 | 已实现 | 多工作表结构、公式注入防护测试；单类明细最多 10,000 行 |
 | 历史发现任务管理 | 已实现 | 列表、创建、查询、暂停、恢复、取消 API；模拟 RPC E2E 覆盖任务状态流转 |

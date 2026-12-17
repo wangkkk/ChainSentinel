@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 强化代理识别对抗性输入处理：严格校验 ABI 地址填充和 bytes4 返回值，去重 Diamond facet selector，并识别附带 immutable arguments 的 EIP-1167 克隆合约。
+- 修复 Mythril Runner 超时配置在容器启动后动态设置时未同步到 CPU 限制、执行参数和进程超时的问题。
+
+## Unreleased
+
 - 修复异步导出清理竞态：保留排队/运行中的导出文件，孤立 XLSX 文件经过 24 小时宽限期才清理；导出任务过期后不会标记为可下载，重试前会清理上次失败留下的残缺文件。
 
 - 修正 Wake 5.0.0 的 Solidity 编译器矩阵：移除不受支持的 0.4.x/0.5.x，真实容器测试覆盖当前支持的 10 个版本。

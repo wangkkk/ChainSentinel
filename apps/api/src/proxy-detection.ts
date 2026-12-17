@@ -16,6 +16,8 @@ const DIAMOND_FACET_SELECTORS = "0xadfca15e";
 
 function addressFromWord(value: unknown): string | null {
   if (typeof value !== "string" || !/^0x[0-9a-f]{64}$/i.test(value)) return null;
+  // ABI/storage addresses must be left-padded with twelve zero bytes.
+  if (!/^0x0{24}[0-9a-f]{40}$/i.test(value)) return null;
   const address = `0x${value.slice(-40)}`.toLowerCase();
   return address === ZERO_ADDRESS ? null : address;
 }
@@ -58,11 +60,11 @@ function decodeBytes4Array(data: string): string[] | null {
   const selectors: string[] = [];
   for (let i = 0; i < array.length; i++) {
     const word = abiWord(data, array.start + i);
-    if (!word) return null;
+    if (!word || !/^[0-9a-f]{8}0{56}$/i.test(word)) return null;
     const selector = "0x" + word.slice(0, 8).toLowerCase();
     if (selector !== "0x00000000") selectors.push(selector);
   }
-  return selectors;
+  return [...new Set(selectors)];
 }
 
 async function detectDiamond(rpc: ReadOnlyRpc, proxy: string): Promise<ProxyInfo | null> {
@@ -98,8 +100,8 @@ export function minimalProxyImplementation(bytecode: string): string | null {
   if (typeof bytecode !== "string") return null;
   const code = bytecode.toLowerCase();
   const patterns = [
-    /^0x363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3$/,
-    /^0x3d3d3d3d363d3d37363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3$/
+    /^0x363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3(?:[0-9a-f]*)$/,
+    /^0x3d3d3d3d363d3d37363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3(?:[0-9a-f]*)$/
   ];
   for (const pattern of patterns) {
     const match = code.match(pattern);
