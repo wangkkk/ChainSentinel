@@ -45,6 +45,7 @@ test("PostgreSQL persistence deduplicates engines and rolls back atomically", {
         contract_version_id BIGINT, fingerprint CHAR(64) NOT NULL,
         title TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL,
         severity TEXT NOT NULL, confidence TEXT NOT NULL,
+        risk_score SMALLINT NOT NULL DEFAULT 0, risk_level TEXT NOT NULL DEFAULT 'informational',
         status TEXT NOT NULL DEFAULT 'needs_review',
         first_detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         last_detected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -90,7 +91,7 @@ test("PostgreSQL persistence deduplicates engines and rolls back atomically", {
     }
 
     const vulnerabilities = await pool.query(
-      "SELECT id, severity, category FROM vulnerabilities"
+      "SELECT id, severity, category, risk_score, risk_level FROM vulnerabilities"
     );
     const evidence = await pool.query(
       "SELECT scan_result_id, rule_id FROM vulnerability_evidence ORDER BY id"
@@ -98,6 +99,8 @@ test("PostgreSQL persistence deduplicates engines and rolls back atomically", {
     assert.equal(vulnerabilities.rowCount, 1, "same root finding should create one vulnerability");
     assert.equal(vulnerabilities.rows[0].severity, "critical", "highest engine severity should win");
     assert.equal(vulnerabilities.rows[0].category, "reentrancy");
+    assert.equal(vulnerabilities.rows[0].risk_score, 100);
+    assert.equal(vulnerabilities.rows[0].risk_level, "critical");
     assert.equal(evidence.rowCount, 2, "both engines should retain independent evidence");
     assert.notEqual(evidence.rows[0].scan_result_id, evidence.rows[1].scan_result_id);
 
