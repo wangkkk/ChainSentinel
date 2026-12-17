@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 修复 Slither Runner 在只读容器启动时继承 `SOLC_VERSION` 环境变量、覆盖全局编译器选择的问题；启动脚本现在显式初始化 HOME、清除覆盖变量并检查所选编译器文件。
+- 增强真实 Slither Runner 集成测试的编译器失败诊断，输出 solc-select 版本列表、运行环境和编译器标准错误。
+
+## Unreleased
+
 - 新增 BullMQ 异步 XLSX 导出任务、状态查询、按用户授权下载、24 小时过期和定期文件清理。
 - 增加 PostgreSQL 持久化登录防爆破，按邮箱和来源 IP 限制失败次数。
 - 增加 TOTP MFA、加密密钥保护、一次性恢复码和可配置邮箱验证。

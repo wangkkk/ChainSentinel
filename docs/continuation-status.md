@@ -35,6 +35,12 @@
 - Slither 多版本 Runner 的只读容器需要可写 HOME tmpfs，并且 CI 必须执行初始化 entrypoint；当前配置已加入。
 - 早期认证 E2E 中 PostgreSQL UUID/TEXT 参数类型冲突已修复，后续认证 E2E 曾通过。
 
+## 最近一次 CI 结果（2026-12-17）
+
+- Run：[#49950938468](https://github.com/wangkkk/ChainSentinel/actions/runs/49950938468)，HEAD：`a9ac52f4311ac2e332b7aec6d739c0aca02807e4`。
+- API typecheck/build、Web typecheck/build、API + PostgreSQL 测试、Scanner 测试、Runner 测试、Python/shell 校验、Wake/Mythril 镜像与 smoke、Slither 镜像构建均通过。
+- Slither 真实容器 smoke 在 `solc --version` 失败，导致其后的完整 Docker Compose E2E 全部被跳过。根因待本轮修复并由新 CI 确认；不能将该 Run 标记为通过。
+
 ## CI 当前状态与下一步
 
 最新提交对应的 GitHub Actions：

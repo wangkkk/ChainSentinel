@@ -20,9 +20,21 @@ from app.main import SUPPORTED_SOLC_VERSIONS, select_solc_version
 for compiler in sorted(SUPPORTED_SOLC_VERSIONS):
     selected, error = select_solc_version(compiler)
     assert selected, {"compiler": compiler, "error": error}
-    version_output = __import__("subprocess").run(
-        ["solc", "--version"], capture_output=True, text=True, timeout=10, check=True
-    ).stdout
+    solc_result = __import__("subprocess").run(
+        ["solc", "--version"], capture_output=True, text=True, timeout=10, check=False
+    )
+    assert solc_result.returncode == 0, {
+        "expected_compiler": compiler,
+        "returncode": solc_result.returncode,
+        "stdout": solc_result.stdout[-2000:],
+        "stderr": solc_result.stderr[-2000:],
+        "home": os.getenv("HOME"),
+        "path": os.getenv("PATH"),
+        "solc_select_versions": __import__("subprocess").run(
+            ["solc-select", "versions"], capture_output=True, text=True, timeout=10, check=False
+        ).stdout[-2000:]
+    }
+    version_output = solc_result.stdout
     assert compiler in version_output, {"expected": compiler, "actual": version_output}
 selected, error = select_solc_version(manifest["solidityVersion"])
 assert selected, {"compiler": manifest["solidityVersion"], "error": error}
