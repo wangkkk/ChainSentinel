@@ -4,7 +4,7 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 当前分支：`develop`
-- 当前 HEAD：`ff36916b4cd3bb56460cea6f3f0832cd6cedcc0e`
+- 当前 HEAD：`bd346d9a71cb6b631688c7cac192b49c7a3ef881`
 - 本轮没有合并或修改 `main`。
 - 项目所有者明确排除以下功能，后续不得擅自实现：
   1. 联系人管理
@@ -40,7 +40,9 @@
 - 最新 Run：[#49953292932](https://github.com/wangkkk/ChainSentinel/actions/runs/49953292932)，HEAD：`8aec2e49ac5fa940126119a27b75183463c4810d`。
 - API 构建、前端构建、API/PostgreSQL 测试、Scanner/Runner 单测、Wake/Mythril 镜像与 smoke 均已通过；Slither 镜像成功构建。
 - Slither smoke 的实际失败根因已从日志确认：容器启动时把 solc-select 缓存复制到只读容器 HOME tmpfs，历史 solc 二进制文件权限不允许执行（`PermissionError: [Errno 13]`）。不是 solc 版本缺失，也不是环境变量覆盖。
-- 当前修复：入口脚本在非 root 用户上下文中，对所有预装 `artifacts/solc-*` 二进制执行权限规范化；等待新 CI 复验。
+- 第一次权限修复仍未解决历史编译器执行问题，CI 日志确认旧二进制权限仍为拒绝执行；已进一步改为对整个 `artifacts` 缓存递归规范化权限，当前 HEAD `bd346d9` 等待新 CI 复验。
+- Wake 多版本首次 CI 发现只读容器内 `wake svm use` 会尝试写入 `/home/wake/.local/share/wake/solc-version.txt`。已移除运行时全局切换，改为使用 `wake detect --target-version` 请求级选择。
+- Mythril 与 Fuzz Runner 通过 `SOLC_VERSION` 环境变量按请求选择预装编译器，并用进程级锁和环境变量恢复逻辑防止并发任务串版本；避免只读容器写全局 solc-select 状态。
 
 ## 最近一次 CI 结果（2026-12-17）
 

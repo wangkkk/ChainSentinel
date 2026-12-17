@@ -30,8 +30,18 @@ def normalize_solc_version(value: str | None) -> str | None:
 def serialized_compiler(func):
     @wraps(func)
     def wrapper(request):
+        compiler = normalize_solc_version(getattr(request, "compiler_version", None))
         with COMPILER_LOCK:
-            return func(request)
+            previous = os.environ.get("SOLC_VERSION")
+            if compiler:
+                os.environ["SOLC_VERSION"] = compiler
+            try:
+                return func(request)
+            finally:
+                if previous is None:
+                    os.environ.pop("SOLC_VERSION", None)
+                else:
+                    os.environ["SOLC_VERSION"] = previous
     return wrapper
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 
@@ -91,6 +101,7 @@ def _run(command: list[str], root: Path, timeout: int) -> tuple[int, str, str, i
         "PATH": os.environ.get("PATH", "/opt/fuzz-venv/bin:/usr/local/bin:/usr/bin:/bin"),
         "HOME": "/home/fuzz",
         "TMPDIR": "/tmp",
+        "SOLC_VERSION": os.environ.get("SOLC_VERSION", SUPPORTED_SOLC),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "FOUNDRY_OFFLINE": "true",
@@ -161,11 +172,6 @@ def health():
 @serialized_compiler
 def run_fuzz(request: FuzzRequest):
     compiler = normalize_solc_version(request.compiler_version)
-    selected = subprocess.run(["solc-select", "use", compiler], capture_output=True, text=True,
-                              timeout=30, check=False)
-    if selected.returncode != 0:
-        return {"status": "failed", "message": (selected.stderr or selected.stdout or
-                f"Could not select Solidity {compiler}.")[-2000:], "engines": []}
 
     forge = shutil.which("forge")
     echidna = shutil.which("echidna")

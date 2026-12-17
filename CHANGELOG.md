@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 为 Wake、Mythril、Foundry/Echidna Runner 加入与 Slither 一致的 12 个 Solidity 编译器版本矩阵；各引擎按请求选择编译器，避免多个并发任务互相覆盖全局版本。
+- 修复 Wake Runner 在只读容器中切换全局 SVM 版本时写入 HOME 失败的问题，改为使用 Wake 的请求级 `--target-version`。
+
+## Unreleased
+
 - 修复 Slither Runner 在只读容器运行时，solc-select 缓存复制后历史编译器二进制缺少执行权限的问题；入口脚本会在非 root 用户上下文中规范化预装编译器权限。
 
 ## Unreleased

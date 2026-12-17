@@ -8,8 +8,8 @@
 |---|---|---|
 | Fastify API、PostgreSQL、Redis/BullMQ | 已实现 | CI 构建、类型检查、数据库集成测试 |
 | Slither 静态分析 | 已实现，待编译器矩阵 CI 验证 | 隔离容器、真实 Solidity fixture；支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30 |
-| Wake 第二静态分析引擎 | 已实现 | 独立隔离容器、真实 detector smoke test |
-| Mythril 深度分析 | 已实现，待最新 CI 复验 | 独立可选容器、tx.origin / SWC-115 符号执行样例 |
+| Wake 第二静态分析引擎 | 多版本实现中，待 CI 验证 | 独立隔离容器；已加入 12 个 Solidity 版本的安装和真实 detector 编译矩阵；编译器版本由每次分析请求指定。
+| Mythril 深度分析 | 多版本实现中，待 CI 验证 | 独立可选容器；已加入 12 个 Solidity 版本的安装矩阵，分析时通过 SOLC_VERSION 选择，保留 tx.origin / SWC-115 符号执行样例。
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
 | 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、function_visibility、modifier_usage 四种 AST 匹配器；真实 Slither Runner E2E |
 | Slither 检测基准库 | 已实现 | 多类别 Solidity fixture 和 safe baseline |
@@ -33,7 +33,7 @@
 | 邮件通知 | 已实现，待 CI 验证 | Resend API 纯文本发送；外部发送由管理员显式调用；可选内部运维告警默认关闭；CI 使用 Mock |
 | Telegram 通知 | 已实现，待 CI 验证 | Telegram Bot API 发送；外部发送由管理员显式调用；可选内部运维告警默认关闭；CI 使用 Mock |
 | 异步大型 Excel 导出 | 已实现，待 CI 验证 | BullMQ Export Worker、持久化任务、按用户授权下载、24 小时过期、每小时定时清理和共享卷文件清理；每工作表默认最多 100,000 行 |
-| Foundry / Echidna 深度模糊测试 | 已实现，待 CI 验证 | 异步任务、Foundry 单元测试与 Echidna 属性测试、独立容器、FFI 禁用、无外网、CPU/内存/进程/时间限制；当前使用本地模拟而非主网 Fork |
+| Foundry / Echidna 深度模糊测试 | 多版本实现中，待 CI 验证 | 异步任务、Foundry 单元测试与 Echidna 属性测试、独立容器、FFI 禁用、无外网、CPU/内存/进程/时间限制；正在加入与 Slither 一致的 12 个 Solidity 版本矩阵；当前使用本地模拟而非主网 Fork |
 | 生产环境部署与灾备验证 | 部分实现，待 CI 验证 | Oracle Cloud x86 AMD 部署指南、Caddy TLS、回环端口绑定、PostgreSQL/Redis/导出文件一致性备份与恢复、CI 恢复演练和容器健康检查已加入；仍需真实 OCI 环境长期运行、异地备份验证和负载测试 |
 | 新漏洞内部告警 | 已实现，待 CI 验证 | 仅对新插入的漏洞按严重级别发送至环境配置的运维邮箱/Telegram；默认关闭，不跟踪投递状态 |
 | 多 RPC 故障切换与节点限速 | 已实现，待 CI 验证 | 多节点轮询、HTTP 429/5xx/超时/网络错误退避、链 ID 校验、单节点最小请求间隔 |
@@ -50,7 +50,7 @@
 
 ## 当前限制
 
-- Wake、Mythril 和 Foundry/Echidna 当前固定使用 Solidity 0.8.30；Slither/自定义 AST Runner 支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30。未预装的版本会明确阻塞，不会使用不匹配的编译器。
+- Slither/自定义 AST、Wake、Mythril 和 Foundry/Echidna Runner 正在统一支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30。未预装的版本会明确阻塞，不会使用不匹配的编译器。多版本能力需以当前 HEAD 的容器 CI 结果为准。
 - RPC 的 trace 方法并非所有供应商都支持，工厂内部 CREATE/CREATE2 的发现完整度取决于 RPC 能力。
 - CI 主网测试只读查询链 ID 和区块高度，不会发送交易。
 - 静态分析结果不能替代人工审计，也不能证明合约不存在漏洞。
