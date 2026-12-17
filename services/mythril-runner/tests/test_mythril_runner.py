@@ -104,3 +104,28 @@ def test_engine_advertises_compiler_matrix():
     response = TestClient(app).get("/api/v1/engine")
     assert response.status_code == 200
     assert set(response.json()["supported_solc_versions"]) == set(SUPPORTED_SOLC_VERSIONS)
+
+
+def test_analysis_uses_requested_compiler_without_mutating_global_selection(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import app.main as runner
+
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["env"] = kwargs["env"]
+        return SimpleNamespace(stdout=json.dumps({"success": True, "issues": []}), stderr="", returncode=0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    request = RunRequest(
+        chain="ethereum",
+        address="0x1111111111111111111111111111111111111111",
+        compiler_version="0.4.26",
+        contract_name="Example",
+        files=[SourceFile(path="src/Example.sol", content="pragma solidity 0.4.26; contract Example {}")]
+    )
+    result = run(request)
+    assert result["status"] == "completed"
+    assert captured["env"]["SOLC_VERSION"] == "0.4.26"

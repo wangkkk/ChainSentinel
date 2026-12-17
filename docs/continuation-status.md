@@ -52,6 +52,8 @@
 
 ## 最新 CI 结果
 
+- Run `#559`（HEAD `df384769`）在 Mythril 镜像构建阶段暴露出前一轮移除编译器全局锁时代码清理误删 `app = FastAPI(...)` 的问题，导致 pytest 收集时报 `NameError: app is not defined`。已恢复应用实例并新增请求级 `SOLC_VERSION` 环境变量测试；等待新 CI 验证。
+
 - `develop` 当前 HEAD：`f43f7f526070fd5a5c7e4ee4a1f6eb4c3e6c2a6d`。
 - 最新 CI：[#557](https://github.com/wangkkk/ChainSentinel/actions/runs/49955723434)，正在执行；不得提前标记通过。
 - 之前 `2681a9b` 的 CI 在 Scanner 单测失败：测试仍把 0.8.24 当作不支持版本，而当前 Fuzz Runner 已正式纳入该版本。已将负向用例改为真正未安装的 0.8.27，并补充 0.4.26 接受测试。
