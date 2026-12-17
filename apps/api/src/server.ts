@@ -791,9 +791,8 @@ const findingTriageRequest = z.object({
 app.patch("/api/v1/findings/:id/triage", async (request, reply) => {
   const params = z.object({ id: z.coerce.number().int().positive() }).safeParse(request.params);
   const parsed = findingTriageRequest.safeParse(request.body);
-  if (!params.success || !parsed.success) {
-    return reply.code(400).send({ error: "Invalid triage request", details: parsed.success ? params.error.flatten() : parsed.error.flatten() });
-  }
+  if (!params.success) return reply.code(400).send({ error: "Invalid triage request", details: params.error.flatten() });
+  if (!parsed.success) return reply.code(400).send({ error: "Invalid triage request", details: parsed.error.flatten() });
   const actor = request.authUser;
   const reviewerId = actor?.id && actor.id !== "service-token" ? actor.id : null;
   const client = await db.connect();
