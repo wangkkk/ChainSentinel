@@ -9,8 +9,9 @@ description: Continue implementing and validating the ChainSentinel roadmap acro
 
 Continue implementing the ChainSentinel project until all in-scope requested capabilities are implemented, documented, tested, and verified. Work in complete functional slices rather than stopping after tiny isolated changes.
 
-The owner explicitly excludes these three areas. Never implement them unless the owner changes the instruction:
+The owner explicitly defers these four areas. Never implement them unless the owner changes the instruction:
 
+- Multi-user data isolation (Workspace / Tenant). All accounts currently share one business data space; do not add tenant scoping or row-level isolation in this development scope.
 - Contact management.
 - Human disclosure approval workflows.
 - Notification delivery status tracking.
@@ -64,7 +65,7 @@ Use the actual repository and `docs/feature-status.md` as the source of truth. C
    - Seven EVM networks are wired in. Add further networks only with chain ID validation, RPC failover, source-provider compatibility, DB migration, scanner validation, UI, docs, and live RPC smoke tests.
    - Non-EVM chains require a separate architecture and must not be represented as EVM-compatible.
 5. **Security and tenancy**
-   - Review cross-user data boundaries and whether shared-workspace semantics are appropriate; do not claim tenant isolation unless enforced in queries and tested.
+   - Multi-user data isolation is explicitly deferred in `TODO.md`; preserve and document the current shared-workspace behavior. Do not implement tenant scoping or row-level isolation unless the owner changes the instruction.
    - Add security, dependency, authorization, and abuse-case tests.
 6. **Production readiness**
    - Run performance/load tests, backup/restore rehearsals, operational alert checks, and deployment hardening.
