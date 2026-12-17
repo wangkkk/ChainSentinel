@@ -770,12 +770,72 @@ app.get("/api/v1/findings", async (request, reply) => {
       (SELECT COUNT(DISTINCT ve.scan_result_id)::int FROM vulnerability_evidence ve WHERE ve.vulnerability_id=v.id) AS evidence_count
       FROM vulnerabilities v JOIN contracts c ON c.id=v.contract_id
       WHERE ($1::bigint IS NULL OR c.chain_id=$1) AND ($2::text IS NULL OR v.severity=$2)
-        AND ($3::text IS NULL OR v.status=$3) AND ($4::text IS NULL OR v.category=$4)
-      ORDER BY CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+        AND ($3::text IS NULL OR v.risk_level=$3) AND ($4::text IS NULL OR v.status=$4) AND ($5::text IS NULL OR v.category=$5)
+      ORDER BY v.risk_score DESC, CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
         WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,v.last_detected_at DESC
-      LIMIT $5 OFFSET $6`,[...filters,pageSize,(page-1)*pageSize])
+      LIMIT $6 OFFSET $7`,[...filters,pageSize,(page-1)*pageSize])
   ]);
   return { data: result.rows, pagination: { page,pageSize,total:count.rows[0].total } };
+});
+
+
+const findingTriageRequest = z.object({
+  status: z.enum(["needs_review","confirmed","false_positive","accepted_risk","resolved"]),
+  note: z.string().trim().max(2000).optional()
+}).strict().superRefine((value, context) => {
+  if (["false_positive","accepted_risk"].includes(value.status) && (!value.note || value.note.length < 5)) {
+    context.addIssue({ code: "custom", path: ["note"], message: "A review note of at least 5 characters is required for this status." });
+  }
+});
+
+app.patch("/api/v1/findings/:id/triage", async (request, reply) => {
+  const params = z.object({ id: z.coerce.number().int().positive() }).safeParse(request.params);
+  const parsed = findingTriageRequest.safeParse(request.body);
+  if (!params.success || !parsed.success) {
+    return reply.code(400).send({ error: "Invalid triage request", details: parsed.success ? params.error.flatten() : parsed.error.flatten() });
+  }
+  const actor = request.authUser;
+  const reviewerId = actor?.id && actor.id !== "service-token" ? actor.id : null;
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const current = await client.query("SELECT status FROM vulnerabilities WHERE id=$1 FOR UPDATE", [params.data.id]);
+    if (!current.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(404).send({ error: "finding_not_found" });
+    }
+    const oldStatus = String(current.rows[0].status);
+    const updated = await client.query(
+      "UPDATE vulnerabilities SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=CASE WHEN $2='needs_review' THEN NULL ELSE NOW() END WHERE id=$1 RETURNING id,status,risk_score,risk_level,reviewed_at,review_note",
+      [params.data.id, parsed.data.status, parsed.data.note ?? null, reviewerId]
+    );
+    await client.query(
+      "INSERT INTO vulnerability_triage_history(vulnerability_id,changed_by,old_status,new_status,note) VALUES($1,$2,$3,$4,$5)",
+      [params.data.id, reviewerId, oldStatus, parsed.data.status, parsed.data.note ?? null]
+    );
+    await client.query(
+      "INSERT INTO audit_logs(user_id,actor_label,action,target_type,target_id,details) VALUES($1,$2,'finding.triage','vulnerability',$3,$4::jsonb)",
+      [reviewerId, actor?.email ?? "anonymous", String(params.data.id),
+        JSON.stringify({ oldStatus, newStatus: parsed.data.status, note: parsed.data.note ?? null })]
+    );
+    await client.query("COMMIT");
+    return { data: updated.rows[0] };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/v1/findings/:id/triage-history", async (request, reply) => {
+  const params = z.object({ id: z.coerce.number().int().positive() }).safeParse(request.params);
+  if (!params.success) return reply.code(400).send({ error: "Invalid finding ID" });
+  const result = await db.query(
+    "SELECT h.id,h.old_status,h.new_status,h.note,h.created_at,COALESCE(u.email,'service') AS actor FROM vulnerability_triage_history h LEFT JOIN users u ON u.id=h.changed_by WHERE h.vulnerability_id=$1 ORDER BY h.created_at DESC LIMIT 100",
+    [params.data.id]
+  );
+  return { data: result.rows };
 });
 
 app.get("/api/v1/stats", async () => {
