@@ -13,10 +13,7 @@ cp -a /opt/solc-select/. "$HOME/.solc-select/"
 # solc-select 1.2.0 may preserve restrictive artifact modes when the
 # compiler cache is copied from the image layer into a runtime tmpfs.
 # Normalize compiler binaries for the non-root runner before selecting one.
-for compiler_dir in "$HOME"/.solc-select/artifacts/solc-*; do
-    [ -d "$compiler_dir" ] || continue
-    find "$compiler_dir" -type f -name 'solc-*' -exec chmod 755 {} +
-done
+chmod -R 755 "$HOME/.solc-select/artifacts"
 export PATH="$HOME/.solc-select:$PATH"
 
 selected_version="$(cat "$HOME/.solc-select/global-version")"
