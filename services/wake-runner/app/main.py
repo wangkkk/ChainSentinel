@@ -115,7 +115,7 @@ def health():
 
 @app.get("/api/v1/engine")
 def engine():
-    return {"engine": "wake", "version": ENGINE_VERSION, "solc_version": SOLC_VERSION}
+    return {"engine": "wake", "version": ENGINE_VERSION, "solc_version": SOLC_VERSION, "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}
 
 
 @app.post("/api/v1/run")
