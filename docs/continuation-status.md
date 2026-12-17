@@ -30,7 +30,7 @@
 - 严格校验 Diamond loupe ABI 地址填充和 bytes4 编码，去重重复 selector，并保留可用 facet 的部分结果。
 - 新增 `contract_proxy_history` 和迁移 `021_proxy_history.sql`。
 - Source Worker 按规范化实现地址、Beacon 地址和 facet/selector 集合计算快照；仅在相邻观测发生变化时写入历史。
-- 合约详情 API 增加最近 100 条 `proxyHistory`，历史发现 E2E 增加首次快照验证。
+- 合约详情 API 增加最近 100 条 `proxyHistory`；合约档案页新增详情面板，展示当前代理关系、升级历史、Diamond Facet/selector、部分观测提示、部署/扫描/漏洞摘要。
 
 ### 自定义 AST 规则
 
@@ -47,7 +47,7 @@
 ## 当前未完成且仍在本项目范围内
 
 1. 等待 CI #603 完整结束，修复所有失败；尤其确认 Foundry/Echidna 0.8.17 E2E、历史发现中的 proxy history、六种 AST matcher 的测试。
-2. 深化代理升级历史：覆盖 Diamond 部分 loupe 响应、实现地址变更、facet 增删/选择器变化、重复观测去重和异常 RPC 数据。
+2. 深化代理升级历史 E2E：覆盖 Diamond 部分 loupe 响应、实现地址变更、facet 增删/选择器变化、重复观测去重和异常 RPC 数据；当前 UI 已接入历史详情。
 3. 完成安全、性能、并发、压力和长期运行测试。
 4. 完成真实 RPC/Explorer 供应商兼容性验证；CI 主网 smoke 不等于完整 trace 验证。
 5. 完成真实 OCI 部署、异地备份、RPO/RTO 和灾备演练；不得未经授权创建付费资源。

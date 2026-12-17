@@ -136,6 +136,8 @@ export default function Home() {
   const [fuzzTask, setFuzzTask] = useState<Json | null>(null);
   const [fuzzBusy, setFuzzBusy] = useState(false);
   const [contractSearch, setContractSearch] = useState("");
+  const [selectedContract, setSelectedContract] = useState<Json | null>(null);
+  const [contractDetailLoading, setContractDetailLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [auth, setAuth] = useState<Json | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -219,6 +221,20 @@ export default function Home() {
   async function logout() {
     try { await api("/api/v1/auth/logout", { method: "POST", body: "{}" }); }
     finally { setAuth({ authenticated: false }); setData({}); setActive("overview"); }
+  }
+
+  async function openContract(row: Json) {
+    setContractDetailLoading(true);
+    setSelectedContract(null);
+    setError("");
+    try {
+      const result = await api(`/api/v1/contracts/${row.chain_id}/${encodeURIComponent(String(row.address))}`);
+      setSelectedContract(result.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setContractDetailLoading(false);
+    }
   }
 
   async function changePassword(event: React.FormEvent) {
@@ -486,8 +502,39 @@ export default function Home() {
         </section>
       </div>}
 
-      {active === "contracts" && <div className="content"><div className="toolbar"><div><h2>合约档案</h2><p>查看发现的合约、源码状态和历史扫描情况。</p></div><div className="inline"><input value={contractSearch} onChange={e=>setContractSearch(e.target.value)} placeholder="搜索合约地址"/><button className="button secondary" onClick={()=>setSearchTerm(contractSearch)}>搜索</button></div></div>
-        <div className="panel"><table><thead><tr><th>链</th><th>合约地址</th><th>源码</th><th>部署</th><th>扫描</th><th>漏洞</th><th>代理类型</th><th>代理目标</th><th>首次发现</th></tr></thead><tbody>{(data.data ?? []).map((row:Json)=><tr key={row.id}><td>{row.chain_id}</td><td className="mono">{short(row.address,10)}</td><td><Status value={row.source_status ?? (row.is_verified?"verified":"unverified")}/></td><td>{row.deployment_count}</td><td>{row.scan_count}</td><td>{row.finding_count}</td><td>{row.proxy_type ?? "—"}</td><td>{row.proxy_target_count ?? 0}</td><td>{date(row.first_seen_at)}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无合约记录"/>}</div>
+      {active === "contracts" && <div className="content"><div className="toolbar"><div><h2>合约档案</h2><p>查看发现的合约、源码状态和历史扫描情况。</p></div><div className="inline"><input value={contractSearch} onChange={e=>setContractSearch(e.target.value)} placeholder="搜索合约地址"/><button className="button secondary" onClick={()=>{setSelectedContract(null);setSearchTerm(contractSearch);}}>搜索</button></div></div>
+        {contractDetailLoading && <div className="panel"><div className="loading-line"></div><p>正在加载合约详情…</p></div>}
+        {selectedContract && <section className="panel contract-detail">
+          <div className="detail-heading"><div><div className="eyebrow">CONTRACT DETAIL · CHAIN {selectedContract.contract.chain_id}</div><h2 className="mono">{selectedContract.contract.address}</h2><p>首次发现：{date(selectedContract.contract.first_seen_at)} · 源码状态：{selectedContract.contract.source_status ?? (selectedContract.contract.is_verified ? "verified" : "unverified")}</p></div><button className="button secondary" onClick={()=>setSelectedContract(null)}>关闭详情 ×</button></div>
+          <div className="detail-grid">
+            <div className="subpanel"><strong>部署记录</strong><b>{selectedContract.deployments?.length ?? 0}</b></div>
+            <div className="subpanel"><strong>扫描任务</strong><b>{selectedContract.scans?.length ?? 0}</b></div>
+            <div className="subpanel"><strong>漏洞记录</strong><b>{selectedContract.findings?.length ?? 0}</b></div>
+            <div className="subpanel"><strong>代理关系</strong><b>{selectedContract.proxyRelations?.length ?? 0}</b></div>
+          </div>
+          <div className="detail-section"><PanelTitle title="代理关系" sub="当前识别到的代理实现与 Facet；部分识别结果不会被当作完整状态"/>
+            {selectedContract.proxyRelations?.length ? <table><thead><tr><th>角色</th><th>代理类型</th><th>代理地址</th><th>实现地址</th><th>Beacon</th><th>最近检测</th></tr></thead><tbody>{selectedContract.proxyRelations.map((item:Json,i:number)=><tr key={i}><td>{item.relation_role === "proxy" ? "代理" : "实现合约"}</td><td>{item.proxy_type}</td><td className="mono">{item.proxy_address}</td><td className="mono">{item.implementation_address}</td><td className="mono">{item.beacon_address ?? "—"}</td><td>{date(item.detected_at)}</td></tr>)}</tbody></table> : <Empty text="暂无代理关系"/>}
+          </div>
+          <div className="detail-section"><PanelTitle title="代理升级历史" sub="按观测时间倒序；相邻重复快照会自动合并，不完整的 Diamond 观测会明确标记"/>
+            {selectedContract.proxyHistory?.length ? <div className="history-list">{selectedContract.proxyHistory.map((item:Json)=><article className="history-item" key={item.id}>
+              <div className="history-meta"><strong>{item.proxy_type}</strong><Status value={item.is_complete ? "completed" : "partial"}/><time>{date(item.observed_at)}</time><span className="mono">#{item.id}</span></div>
+              {item.implementation_address && <p>Implementation：<span className="mono">{item.implementation_address}</span></p>}
+              {item.beacon_address && <p>Beacon：<span className="mono">{item.beacon_address}</span></p>}
+              {Array.isArray(item.facets) && item.facets.length > 0 && <div className="facet-list">{item.facets.map((facet:Json)=><div key={facet.address}><span className="mono">{facet.address}</span><small>{Array.isArray(facet.selectors) ? facet.selectors.join(", ") : "未返回 selector"}</small></div>)}</div>}
+              {!item.is_complete && <p className="warning-text">本次观测不完整，不能据此认定未返回的 Facet 已被移除。</p>}
+            </article>)}</div> : <Empty text="暂无代理升级历史"/>}
+          </div>
+          <div className="detail-section"><PanelTitle title="Facet 明细" sub="当前保存的 Diamond Facet 与函数选择器"/>
+            {selectedContract.proxyFacets?.length ? <table><thead><tr><th>Facet 地址</th><th>函数选择器</th><th>检测时间</th></tr></thead><tbody>{selectedContract.proxyFacets.map((facet:Json)=><tr key={facet.facet_address}><td className="mono">{facet.facet_address}</td><td className="mono">{Array.isArray(facet.function_selectors) ? facet.function_selectors.join(", ") : "—"}</td><td>{date(facet.detected_at)}</td></tr>)}</tbody></table> : <Empty text="暂无 Facet 记录"/>}
+          </div>
+          <div className="detail-section"><PanelTitle title="最近扫描" sub="最多显示 100 条"/>
+            {selectedContract.scans?.length ? <table><thead><tr><th>任务 ID</th><th>状态</th><th>原因</th><th>创建时间</th><th>结束时间</th></tr></thead><tbody>{selectedContract.scans.slice(0,20).map((scan:Json)=><tr key={scan.id}><td className="mono">{short(scan.id)}</td><td><Status value={scan.status}/></td><td>{scan.reason ?? "—"}</td><td>{date(scan.created_at)}</td><td>{date(scan.finished_at)}</td></tr>)}</tbody></table> : <Empty text="暂无扫描记录"/>}
+          </div>
+          <div className="detail-section"><PanelTitle title="漏洞记录" sub="当前合约归档的漏洞"/>
+            {selectedContract.findings?.length ? <FindingTable rows={selectedContract.findings.slice(0,20)} detailed/> : <Empty text="暂无漏洞记录"/>}
+          </div>
+        </section>}
+        <div className="panel"><table><thead><tr><th>链</th><th>合约地址</th><th>源码</th><th>部署</th><th>扫描</th><th>漏洞</th><th>代理类型</th><th>代理目标</th><th>首次发现</th></tr></thead><tbody>{(data.data ?? []).map((row:Json)=><tr key={row.id}><td>{row.chain_id}</td><td><button className="text-button mono" onClick={()=>void openContract(row)}>{short(row.address,10)}</button></td><td><Status value={row.source_status ?? (row.is_verified?"verified":"unverified")}/></td><td>{row.deployment_count}</td><td>{row.scan_count}</td><td>{row.finding_count}</td><td>{row.proxy_type ?? "—"}</td><td>{row.proxy_target_count ?? 0}</td><td>{date(row.first_seen_at)}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无合约记录"/>}</div>
       </div>}
 
       {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed canEdit={auth.role !== "viewer"} onTriage={triageFinding} onHistory={showTriageHistory}/></div></div>}

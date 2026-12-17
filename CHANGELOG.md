@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 合约档案支持打开合约详情，集中查看代理关系、代理升级历史、Diamond Facet/selector、部分观测完整性提示，以及部署、扫描和漏洞记录。
+
+## Unreleased
+
 - 修复 Foundry/Echidna 模糊测试目标发现：Echidna 合约必须位于 src/ 编译源目录，API 和隔离 Runner 均校验目标合约声明；E2E fixture 改为正确的 Foundry 项目布局。
 - 修复 Forge 测试结果解析，兼容每个测试套件下的 test_results 结构，确保失败测试进入漏洞结果；区分带有失败证据的测试结果与编译/执行错误。
 
