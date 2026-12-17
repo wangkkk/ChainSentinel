@@ -19,11 +19,11 @@
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
 | 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height；多 RPC 故障切换和节点级限速已加入 |
 | Sourcify / Etherscan 源码采集 | 已实现 | API 适配器单元测试；自动批量 outbox 以 Etherscan 为主 |
-| 代理识别与升级历史 | 已实现，待 CI 验证 | EIP-1967、Beacon、EIP-1167（含附加 immutable arguments）、EIP-2535 Diamond facet/loupe；严格校验 ABI 返回值；持久化实现地址、facet、selector 的变化快照，合约详情展示最近 100 条变更 |
+| 代理识别与升级历史 | 已实现，待 CI 验证 | EIP-1967、Beacon、EIP-1167（含附加 immutable arguments）、EIP-2535 Diamond facet/loupe；严格校验 ABI 返回值；持久化实现地址、facet、selector 的变化快照；合约档案详情面板展示当前关系、最近 100 条历史、Facet/selector 和不完整观测提示 |
 | 合约档案、扫描列表、全局漏洞列表和统计 API | 已实现 | 合约列表、详情、统计 E2E；列表筛选 API 已加入 |
 | 同步 XLSX 导出 | 已实现 | 多工作表结构、公式注入防护测试；单类明细最多 10,000 行 |
 | 历史发现任务管理 | 已实现 | 列表、创建、查询、暂停、恢复、取消 API；模拟 RPC E2E 覆盖任务状态流转 |
-| Next.js 管理后台 | 已实现 | 总览、合约档案、漏洞列表、扫描任务、历史发现、规则管理、账号管理和 XLSX 下载 |
+| Next.js 管理后台 | 已实现 | 总览、合约档案（含合约详情、代理升级历史和 Facet 选择器）、漏洞列表、扫描任务、历史发现、规则管理、账号管理和 XLSX 下载 |
 | 多用户认证和角色权限 | 已实现 | scrypt 密码哈希、数据库会话、HttpOnly/SameSite Cookie、admin/analyst/viewer、用户管理、账号停用、密码修改、审计日志；登录防爆破已编码，等待最新 CI 验证 |
 | 服务级 API Token | 已实现 | 作为管理员级运维凭据；生产环境强制配置，Web 不注入该 Token |
 
