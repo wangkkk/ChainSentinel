@@ -54,9 +54,17 @@ const schema = z.object({
   ETHEREUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BSC_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   BASE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  POLYGON_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  ARBITRUM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  OPTIMISM_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  AVALANCHE_RPC_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   ETHEREUM_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
   BSC_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
-  BASE_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url()))
+  BASE_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  POLYGON_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  ARBITRUM_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  OPTIMISM_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  AVALANCHE_RPC_URLS: z.string().default("").transform(value=>value.split(",").map(url=>url.trim()).filter(Boolean)).pipe(z.array(z.string().url()))
 });
 
 export const config = schema.superRefine((value, context) => {
@@ -90,13 +98,41 @@ export const config = schema.superRefine((value, context) => {
   }
 }).parse(process.env);
 
-export type SupportedChain = "ethereum" | "bsc" | "base";
+export const SUPPORTED_CHAIN_IDS = [
+  "ethereum", "bsc", "base", "polygon", "arbitrum", "optimism", "avalanche"
+] as const;
+
+export const SUPPORTED_CHAINS = [
+  { id: "ethereum", name: "Ethereum", chainId: 1 },
+  { id: "bsc", name: "BNB Smart Chain", chainId: 56 },
+  { id: "base", name: "Base", chainId: 8453 },
+  { id: "polygon", name: "Polygon PoS", chainId: 137 },
+  { id: "arbitrum", name: "Arbitrum One", chainId: 42161 },
+  { id: "optimism", name: "OP Mainnet", chainId: 10 },
+  { id: "avalanche", name: "Avalanche C-Chain", chainId: 43114 }
+] as const;
+
+export type SupportedChain = typeof SUPPORTED_CHAIN_IDS[number];
+
+export function getChainId(chain: SupportedChain): number {
+  const item = SUPPORTED_CHAINS.find(candidate => candidate.id === chain);
+  if (!item) throw new Error("Unsupported chain: " + chain);
+  return item.chainId;
+}
+
+export function getChainNameById(chainId: number): SupportedChain | undefined {
+  return SUPPORTED_CHAINS.find(candidate => candidate.chainId === chainId)?.id;
+}
 
 export function getChainRpcUrls(chain: SupportedChain): string[] {
   const configured = {
     ethereum: [...config.ETHEREUM_RPC_URLS, config.ETHEREUM_RPC_URL],
     bsc: [...config.BSC_RPC_URLS, config.BSC_RPC_URL],
-    base: [...config.BASE_RPC_URLS, config.BASE_RPC_URL]
+    base: [...config.BASE_RPC_URLS, config.BASE_RPC_URL],
+    polygon: [...config.POLYGON_RPC_URLS, config.POLYGON_RPC_URL],
+    arbitrum: [...config.ARBITRUM_RPC_URLS, config.ARBITRUM_RPC_URL],
+    optimism: [...config.OPTIMISM_RPC_URLS, config.OPTIMISM_RPC_URL],
+    avalanche: [...config.AVALANCHE_RPC_URLS, config.AVALANCHE_RPC_URL]
   }[chain];
   return [...new Set(configured.filter((url): url is string => Boolean(url)))];
 }
