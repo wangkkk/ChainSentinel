@@ -41,13 +41,22 @@ def test_rejects_bundle_without_solidity():
     assert client.post("/api/v1/run", json=body).status_code == 422
 
 
-def test_blocks_unknown_compiler_without_executing():
+def test_blocks_unknown_compiler_without_executing(monkeypatch):
     body = payload()
-    body["compiler_version"] = "0.8.24"
+    body["compiler_version"] = "0.8.27"
+    selection_calls = []
+
+    def unexpected_selection(version):
+        selection_calls.append(version)
+        return False, "compiler selection should not be attempted"
+
+    monkeypatch.setattr(runner, "select_solc_version", unexpected_selection)
     response = client.post("/api/v1/run", json=body)
     assert response.status_code == 200
     assert response.json()["status"] == "blocked"
     assert response.json()["engines"][0]["error"] == "unsupported_compiler_version"
+    assert selection_calls == []
+    assert "0.8.24" in runner.SUPPORTED_SOLC_VERSIONS
 
 
 def test_parse_slither_detector_output():
