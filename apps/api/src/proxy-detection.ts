@@ -2,7 +2,7 @@ export type ProxyFacet = { address: string; selectors: string[] };
 
 export type ProxyInfo =
   | { type: "eip1967" | "beacon" | "minimal-proxy"; implementationAddress: string; beaconAddress: string | null }
-  | { type: "diamond"; implementationAddress: null; beaconAddress: null; facets: ProxyFacet[] };
+  | { type: "diamond"; implementationAddress: null; beaconAddress: null; facets: ProxyFacet[]; complete: boolean };
 
 export interface ReadOnlyRpc {
   call<T>(method: string, params: unknown[]): Promise<T>;
@@ -73,18 +73,22 @@ async function detectDiamond(rpc: ReadOnlyRpc, proxy: string): Promise<ProxyInfo
     const addresses = decodeAddressArray(encoded);
     if (!addresses || addresses.length === 0) return null;
     const facets: ProxyFacet[] = [];
-    for (const address of [...new Set(addresses)].slice(0, 128)) {
+    const uniqueAddresses = [...new Set(addresses)];
+    let complete = uniqueAddresses.length <= 128;
+    for (const address of uniqueAddresses.slice(0, 128)) {
       try {
         const data = DIAMOND_FACET_SELECTORS + address.slice(2).padStart(64, "0");
         const result = await rpc.call<string>("eth_call", [{ to: proxy, data: data }, "latest"]);
         const selectors = decodeBytes4Array(result);
-        if (selectors && selectors.length) facets.push({ address: address, selectors: selectors });
+        if (selectors === null) complete = false;
+        else if (selectors.length) facets.push({ address: address, selectors: selectors });
       } catch {
+        complete = false;
         // Keep other readable facets when one facet call fails.
       }
     }
     if (facets.length === 0) return null;
-    return { type: "diamond", implementationAddress: null, beaconAddress: null, facets: facets };
+    return { type: "diamond", implementationAddress: null, beaconAddress: null, facets: facets, complete: complete };
   } catch {
     return null;
   }

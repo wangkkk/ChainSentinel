@@ -101,6 +101,7 @@ test("detects EIP-2535 Diamond facets and their function selectors", async () =>
     type: "diamond",
     implementationAddress: null,
     beaconAddress: null,
+    complete: true,
     facets: [
       { address: facetA, selectors: ["0x12345678", "0xabcdef01"] },
       { address: facetB, selectors: ["0xdeadbeef"] }
