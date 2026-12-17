@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 ENGINE_VERSION = os.getenv("MYTHRIL_VERSION", "0.24.8")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
-TIMEOUT_SECONDS = int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
+def timeout_seconds() -> int:
+    return int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
 MAX_FILE_SIZE_BYTES = 256 * 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
@@ -67,7 +68,7 @@ def file_size_limit() -> tuple[int, int]:
 
 
 def set_limits():
-    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_SECONDS + 10, TIMEOUT_SECONDS + 15))
+    resource.setrlimit(resource.RLIMIT_CPU, (timeout_seconds() + 10, timeout_seconds() + 15))
     resource.setrlimit(resource.RLIMIT_AS, (3 * 1024 * 1024 * 1024, 3 * 1024 * 1024 * 1024))
     # Mythril initializes its local signature database before analysis. That database\n    # is larger than the stdout/stderr cap, so keep file writes bounded separately.\n    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024 * 1024, 256 * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
@@ -196,7 +197,7 @@ def run(request: RunRequest):
         target_argument = build_target_argument(entrypoint.path, request.contract_name)
         command = [
             "myth", "analyze", target_argument,
-            "--execution-timeout", str(TIMEOUT_SECONDS),
+            "--execution-timeout", str(timeout_seconds()),
             "--max-depth", "22",
             "--transaction-count", "2",
             "--no-onchain-data",
@@ -209,7 +210,7 @@ def run(request: RunRequest):
             with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
                 completed = subprocess.run(
                     command, cwd=root, env={**os.environ, "NO_COLOR": "1", "SOLC_VERSION": compiler},
-                    stdout=stdout_file, stderr=stderr_file, timeout=TIMEOUT_SECONDS + 20,
+                    stdout=stdout_file, stderr=stderr_file, timeout=timeout_seconds() + 20,
                     check=False, preexec_fn=set_limits
                 )
                 stdout_size = stdout_file.tell()
@@ -225,7 +226,7 @@ def run(request: RunRequest):
         except subprocess.TimeoutExpired:
             return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
-                    "error": f"Mythril timed out after {TIMEOUT_SECONDS} seconds."}
+                    "error": f"Mythril timed out after {timeout_seconds()} seconds."}
         except OSError as error:
             return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
