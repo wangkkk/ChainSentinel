@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { EngineResult, Finding } from "@chainsentinel/shared";
-import { higherSeverity, normalizeEngineFinding, type NormalizedFinding } from "./findings.js";
+import { calculateRiskScore, higherSeverity, normalizeEngineFinding, type NormalizedFinding } from "./findings.js";
 
 export async function persistEngineResults(
   client: PoolClient,
@@ -34,22 +34,28 @@ export async function persistEngineResults(
       let vulnerabilityId: number;
       if (existing.rowCount) {
         vulnerabilityId = existing.rows[0].id as number;
+        const effectiveSeverity = higherSeverity(existing.rows[0].severity, finding.severity);
+        const risk = calculateRiskScore(effectiveSeverity, finding.confidence);
         await client.query(
           `UPDATE vulnerabilities SET
              severity = $2, confidence = $3, last_detected_at = NOW(),
              title = $4, description = $5, category = $6,
-             contract_version_id = $7, source_path = $8, source_line = $9
+             contract_version_id = $7, source_path = $8, source_line = $9,
+             risk_score = GREATEST(risk_score, $10),
+             risk_level = CASE WHEN GREATEST(risk_score, $10) >= 90 THEN 'critical'
+               WHEN GREATEST(risk_score, $10) >= 75 THEN 'high'
+               WHEN GREATEST(risk_score, $10) >= 50 THEN 'medium'
+               WHEN GREATEST(risk_score, $10) >= 25 THEN 'low' ELSE 'informational' END
            WHERE id = $1`,
-          [vulnerabilityId, higherSeverity(existing.rows[0].severity, finding.severity),
-            finding.confidence, finding.title, finding.description, finding.category,
-            input.contractVersionId, finding.file, finding.line]
+          [vulnerabilityId, effectiveSeverity, finding.confidence, finding.title, finding.description,
+            finding.category, input.contractVersionId, finding.file, finding.line, risk.score]
         );
       } else {
         const inserted = await client.query(
           `INSERT INTO vulnerabilities
              (contract_id, contract_version_id, fingerprint, title, description, category,
-              severity, confidence, source_path, source_line)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+              severity, confidence, source_path, source_line, risk_score, risk_level)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT (contract_id, fingerprint) DO UPDATE SET
              severity = CASE
                WHEN (CASE EXCLUDED.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3
@@ -66,11 +72,17 @@ export async function persistEngineResults(
              description = EXCLUDED.description,
              contract_version_id = EXCLUDED.contract_version_id,
              source_path = EXCLUDED.source_path,
-             source_line = EXCLUDED.source_line
+             source_line = EXCLUDED.source_line,
+             risk_score = GREATEST(vulnerabilities.risk_score, EXCLUDED.risk_score),
+             risk_level = CASE WHEN GREATEST(vulnerabilities.risk_score, EXCLUDED.risk_score) >= 90 THEN 'critical'
+               WHEN GREATEST(vulnerabilities.risk_score, EXCLUDED.risk_score) >= 75 THEN 'high'
+               WHEN GREATEST(vulnerabilities.risk_score, EXCLUDED.risk_score) >= 50 THEN 'medium'
+               WHEN GREATEST(vulnerabilities.risk_score, EXCLUDED.risk_score) >= 25 THEN 'low' ELSE 'informational' END
            RETURNING id, (xmax = 0) AS inserted`,
           [input.contractId, input.contractVersionId, finding.fingerprint, finding.title,
             finding.description, finding.category, finding.severity, finding.confidence,
-            finding.file, finding.line]
+            finding.file, finding.line, calculateRiskScore(finding.severity, finding.confidence).score,
+            calculateRiskScore(finding.severity, finding.confidence).level]
         );
         vulnerabilityId = inserted.rows[0].id as number;
         if (inserted.rows[0].inserted) newFindings.push(finding);

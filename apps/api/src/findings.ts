@@ -103,3 +103,20 @@ export function normalizeEngineFinding(
 export function higherSeverity(left: Severity, right: Severity): Severity {
   return severityRank[left] >= severityRank[right] ? left : right;
 }
+
+ 
+export type RiskLevel = "critical" | "high" | "medium" | "low" | "informational";
+
+export function calculateRiskScore(severity: Severity, confidence: "high" | "medium" | "low"): {
+  score: number;
+  level: RiskLevel;
+} {
+  const severityBase: Record<Severity, number> = {
+    critical: 95, high: 80, medium: 60, low: 35, informational: 10
+  };
+  const confidenceAdjustment = confidence === "high" ? 5 : confidence === "low" ? -10 : 0;
+  const score = Math.max(0, Math.min(100, severityBase[severity] + confidenceAdjustment));
+  const level: RiskLevel = score >= 90 ? "critical" : score >= 75 ? "high"
+    : score >= 50 ? "medium" : score >= 25 ? "low" : "informational";
+  return { score, level };
+}

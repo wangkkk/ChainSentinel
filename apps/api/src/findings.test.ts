@@ -34,3 +34,16 @@ test("normalization preserves engine provenance and source evidence", () => {
   const otherEngine = normalizeEngineFinding({ ...finding, ruleId: "ADERYN-001", title: "Re-entrancy issue" }, { ...engine, engine: "aderyn" }, context);
   assert.equal(normalized.fingerprint, otherEngine.fingerprint);
 });
+
+ 
+test("risk score combines severity and confidence without claiming CVSS", () => {
+  const { calculateRiskScore } = requireRisk();
+  assert.deepEqual(calculateRiskScore("critical", "high"), { score: 100, level: "critical" });
+  assert.deepEqual(calculateRiskScore("high", "medium"), { score: 80, level: "high" });
+  assert.deepEqual(calculateRiskScore("medium", "low"), { score: 50, level: "medium" });
+  assert.deepEqual(calculateRiskScore("informational", "low"), { score: 0, level: "informational" });
+});
+
+function requireRisk() {
+  return { calculateRiskScore: (require("./findings.js") as typeof import("./findings.js")).calculateRiskScore };
+}
