@@ -6,8 +6,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import threading
-from functools import wraps
 from pathlib import Path
 from typing import Literal
 
@@ -17,9 +15,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 app = FastAPI(title="ChainSentinel Foundry and Echidna Runner", version="0.1.0")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
-COMPILER_LOCK = threading.RLock()
-
-
 def normalize_solc_version(value: str | None) -> str | None:
     if not value:
         return None
@@ -27,22 +22,6 @@ def normalize_solc_version(value: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def serialized_compiler(func):
-    @wraps(func)
-    def wrapper(request):
-        compiler = normalize_solc_version(getattr(request, "compiler_version", None))
-        with COMPILER_LOCK:
-            previous = os.environ.get("SOLC_VERSION")
-            if compiler:
-                os.environ["SOLC_VERSION"] = compiler
-            try:
-                return func(request)
-            finally:
-                if previous is None:
-                    os.environ.pop("SOLC_VERSION", None)
-                else:
-                    os.environ["SOLC_VERSION"] = previous
-    return wrapper
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 
 
@@ -95,13 +74,13 @@ def _limits(cpu_seconds: int):
     resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
 
 
-def _run(command: list[str], root: Path, timeout: int) -> tuple[int, str, str, int]:
+def _run(command: list[str], root: Path, timeout: int, compiler_version: str) -> tuple[int, str, str, int]:
     started = time.monotonic()
     env = {
         "PATH": os.environ.get("PATH", "/opt/fuzz-venv/bin:/usr/local/bin:/usr/bin:/bin"),
         "HOME": "/home/fuzz",
         "TMPDIR": "/tmp",
-        "SOLC_VERSION": os.environ.get("SOLC_VERSION", SUPPORTED_SOLC),
+        "SOLC_VERSION": compiler_version,
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "FOUNDRY_OFFLINE": "true",
@@ -169,7 +148,6 @@ def health():
 
 
 @app.post("/api/v1/run")
-@serialized_compiler
 def run_fuzz(request: FuzzRequest):
     compiler = normalize_solc_version(request.compiler_version)
 
@@ -222,7 +200,7 @@ def run_fuzz(request: FuzzRequest):
         if has_foundry_tests:
             code, stdout, stderr, duration = _run(
                 [forge, "test", "--root", str(root), "--use", solc, "--offline", "--json", "--threads", "1"],
-                root, request.timeout_seconds
+                root, request.timeout_seconds, compiler
             )
             parsed = _json_output(stdout)
             if parsed is None:
@@ -241,7 +219,7 @@ def run_fuzz(request: FuzzRequest):
         if has_echidna_property:
             code, stdout, stderr, duration = _run(
                 [echidna, ".", "--contract", request.contract_name, "--config", str(root / "echidna.yaml")],
-                root, request.timeout_seconds + 15
+                root, request.timeout_seconds + 15, compiler
             )
             parsed = _json_output(stdout)
             if parsed is None:
