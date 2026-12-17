@@ -56,6 +56,11 @@ const worker = new Worker<ExportJob>(config.EXPORT_QUEUE_NAME, async (job) => {
     const chainId = current.rows[0].chain_id === null ? null : Number(current.rows[0].chain_id);
     const workbook = await buildContractsWorkbook(chainId,config.EXPORT_MAX_ROWS_PER_SHEET);
     const filePath = path.join(config.EXPORTS_DIR,`${exportId}.xlsx`);
+    // A retry may inherit a partial file from a previous failed attempt.
+    // The row is already marked running, so it cannot be downloaded now.
+    await unlink(filePath).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    });
     await writeFile(filePath,workbook,{flag:"wx"});
     const file = await stat(filePath);
     const completed = await db.query(
