@@ -163,4 +163,4 @@ def test_does_not_accept_an_echidna_property_only_under_test():
     })
     request = runner.FuzzRequest(**body)
     assert runner.find_echidna_contract(request) == "src/EchidnaCounter.sol"
-    assert not runner.has_echidna_property(request)
+    assert not runner._has_echidna_property(request)

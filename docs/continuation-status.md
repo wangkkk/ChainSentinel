@@ -7,7 +7,7 @@
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
 - 本轮代码提交：`cbfa2b6ec10fa3c52543b93d7e0bdc0f9d4bb1e1`
-- 对应完整 CI：[#605](https://github.com/wangkkk/ChainSentinel/actions/runs/49988681898)，仍在执行；只读主网 smoke 已通过，API job 正在运行完整栈 E2E。
+- 对应完整 CI：[#605](https://github.com/wangkkk/ChainSentinel/actions/runs/49988681898)，已完成但失败；只读主网 smoke、镜像构建、认证权限和 Runner 输入校验通过，Foundry/Echidna E2E 发现 Python 函数名与局部变量冲突，已定位并修复。
 - 本文件和 Skill 的本次更新为文档范围，不改变代码验证基线。
 - 不修改或合并 `main`。
 - 四项明确延期：多用户数据隔离、联系人管理、人工漏洞披露审批、通知投递状态跟踪。除非项目所有者明确改变决定，否则不得开发。
@@ -40,7 +40,8 @@
 ## 验证情况
 
 - 既往 CI #597 已通过 API/Web 类型检查与构建、API/PostgreSQL 集成测试、Scanner/Runner 单测、Wake/Mythril/Slither 镜像构建及真实容器 smoke、认证/RBAC E2E、Fuzz 输入校验；但在 Foundry/Echidna E2E 阶段失败。
-- CI #602 的 Foundry 离线编译已成功；随后 Echidna 因目标合约位于 test/ 而报告 contract not found。现已把目标合约放入 src/ 并增加 API/Runner 校验；Forge 结果解析也已修复。CI #605 正在验证这一修复及全栈 E2E。
+- CI #602 的 Foundry 离线编译已成功；随后 Echidna 因目标合约位于 test/ 而报告 contract not found。目标合约现已放入 src/ 并增加 API/Runner 校验；Forge 结果解析已修复。
+- CI #605 进一步暴露 Runner 中 has_echidna_property 函数与同名局部布尔变量冲突，触发 UnboundLocalError 并导致 Runner HTTP 500。已将 helper 改名为 _has_echidna_property，并同步回归测试；等待下一轮 CI 复验。
 - 七条 EVM 主网只读 RPC smoke 曾通过；该测试只验证 chain ID 和区块高度，不代表 trace、源码供应商或长时间运行已经通过。
 - CI #602 正在验证当前代码提交，须检查完整 jobs 和失败日志，不能只看启动状态或单元测试结果。
 

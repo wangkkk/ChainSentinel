@@ -8,6 +8,7 @@
 
 - 修复 Foundry/Echidna 模糊测试目标发现：Echidna 合约必须位于 src/ 编译源目录，API 和隔离 Runner 均校验目标合约声明；E2E fixture 改为正确的 Foundry 项目布局。
 - 修复 Forge 测试结果解析，兼容每个测试套件下的 test_results 结构，确保失败测试进入漏洞结果；区分带有失败证据的测试结果与编译/执行错误。
+- 修复 Fuzz Runner 属性检测 helper 与局部变量同名造成的 UnboundLocalError，避免 Foundry/Echidna 请求直接返回 HTTP 500。
 
 ## Unreleased
 

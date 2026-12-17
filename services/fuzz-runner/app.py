@@ -187,7 +187,7 @@ def find_echidna_contract(request: FuzzRequest) -> str | None:
     return None
 
 
-def has_echidna_property(request: FuzzRequest) -> bool:
+def _has_echidna_property(request: FuzzRequest) -> bool:
     """Echidna only compiles the Foundry source tree, not test/ fixtures."""
     return any(
         item.path.replace("\\", "/").lower().startswith("src/") and
@@ -257,7 +257,7 @@ def run_fuzz(request: FuzzRequest):
             for item in request.files
         )
         echidna_contract_path = find_echidna_contract(request)
-        has_echidna_property = echidna_contract_path is not None and has_echidna_property(request)
+        has_echidna_property = echidna_contract_path is not None and _has_echidna_property(request)
         engines = []
         findings = []
         errors = []
