@@ -839,13 +839,14 @@ app.get("/api/v1/findings/:id/triage-history", async (request, reply) => {
 });
 
 app.get("/api/v1/stats", async () => {
-  const [totals, severities, chains, taskStatuses] = await Promise.all([
+  const [totals, severities, riskLevels, chains, taskStatuses] = await Promise.all([
     db.query(`SELECT
       (SELECT COUNT(*)::int FROM contracts) AS contracts,
       (SELECT COUNT(*)::int FROM contract_deployments) AS deployments,
       (SELECT COUNT(*)::int FROM scan_tasks) AS scans,
       (SELECT COUNT(*)::int FROM vulnerabilities) AS findings`),
     db.query("SELECT severity,COUNT(*)::int AS count FROM vulnerabilities GROUP BY severity ORDER BY severity"),
+    db.query("SELECT risk_level,COUNT(*)::int AS count FROM vulnerabilities GROUP BY risk_level ORDER BY risk_level"),
     db.query(`SELECT c.chain_id,COUNT(DISTINCT ct.id)::int AS contracts,
       COUNT(DISTINCT cd.id)::int AS deployments
       FROM chains c LEFT JOIN contracts ct ON ct.chain_id=c.chain_id
@@ -853,7 +854,7 @@ app.get("/api/v1/stats", async () => {
       GROUP BY c.chain_id ORDER BY c.chain_id`),
     db.query("SELECT status,COUNT(*)::int AS count FROM scan_tasks GROUP BY status ORDER BY status")
   ]);
-  return { data: { totals: totals.rows[0], severities: severities.rows, chains: chains.rows, scanStatuses: taskStatuses.rows } };
+  return { data: { totals: totals.rows[0], severities: severities.rows, riskLevels: riskLevels.rows, chains: chains.rows, scanStatuses: taskStatuses.rows } };
 });
 
 app.get("/api/v1/exports/contracts.xlsx", async (request, reply) => {

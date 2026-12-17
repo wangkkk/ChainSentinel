@@ -359,6 +359,26 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  async function triageFinding(id: number, status: string, note: string) {
+    try {
+      await api(`/api/v1/findings/${id}/triage`, {
+        method: "PATCH", body: JSON.stringify({ status, note: note.trim() || undefined })
+      });
+      await load("findings");
+      setError("漏洞处理状态已更新。");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
+  async function showTriageHistory(id: number) {
+    try {
+      const result = await api(`/api/v1/findings/${id}/triage-history`);
+      const history = (result.data ?? []).map((item: Json) =>
+        `${date(item.created_at)} · ${item.actor} · ${item.old_status} → ${item.new_status}${item.note ? " · " + item.note : ""}`
+      ).join("\\n");
+      setError(history || "该漏洞暂无处理历史。");
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
   async function toggleRule(rule: Json) {
     try {
       await api(`/api/v1/custom-rules/${encodeURIComponent(rule.rule_key)}`, {
@@ -470,7 +490,7 @@ export default function Home() {
         <div className="panel"><table><thead><tr><th>链</th><th>合约地址</th><th>源码</th><th>部署</th><th>扫描</th><th>漏洞</th><th>首次发现</th></tr></thead><tbody>{(data.data ?? []).map((row:Json)=><tr key={row.id}><td>{row.chain_id}</td><td className="mono">{short(row.address,10)}</td><td><Status value={row.source_status ?? (row.is_verified?"verified":"unverified")}/></td><td>{row.deployment_count}</td><td>{row.scan_count}</td><td>{row.finding_count}</td><td>{date(row.first_seen_at)}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无合约记录"/>}</div>
       </div>}
 
-      {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed/></div></div>}
+      {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed canEdit={auth.role !== "viewer"} onTriage={triageFinding} onHistory={showTriageHistory}/></div></div>}
 
       {active === "scans" && <div className="content"><div className="toolbar"><div><h2>扫描任务</h2><p>提交源码，或查看自动采集源码触发的扫描任务。</p></div></div>
         <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="根据源码编译版本自动选择预装编译器（12 个版本）"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}>{chainOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label>分析配置<select value={scanProfile} onChange={e=>setScanProfile(e.target.value)}><option value="standard">标准分析（Slither + Wake）</option><option value="deep">深度分析（追加 Mythril）</option></select></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
@@ -579,6 +599,25 @@ function Status({value}:{value:unknown}) { return <span className={statusClass(v
 function ScanTable({rows,detailed=false}:{rows:Json[];detailed?:boolean}) {
   return <table><thead><tr><th>任务 ID</th><th>合约</th><th>状态</th><th>分析配置</th>{detailed&&<th>创建时间</th>}</tr></thead><tbody>{rows.map(row=><tr key={row.id}><td className="mono">{short(row.id,7)}</td><td className="mono">{short(row.address,8)}</td><td><Status value={row.status}/></td><td>{row.analysis_profile ?? "standard"}</td>{detailed&&<td>{date(row.created_at)}</td>}</tr>)}</tbody></table>;
 }
-function FindingTable({rows,detailed=false}:{rows:Json[];detailed?:boolean}) {
-  return <table><thead><tr><th>风险</th><th>漏洞</th><th>合约</th><th>类别</th>{detailed&&<th>源码位置</th>}</tr></thead><tbody>{rows.map(row=><tr key={row.id}><td><Status value={row.severity}/></td><td>{row.title}</td><td className="mono">{short(row.address,7)}</td><td>{row.category}</td>{detailed&&<td className="mono">{row.source_path ?? "—"}:{row.source_line ?? "—"}</td>}</tr>)}</tbody></table>;
+function FindingTable({rows,detailed=false,canEdit=false,onTriage,onHistory}:{rows:Json[];detailed?:boolean;canEdit?:boolean;onTriage?:(id:number,status:string,note:string)=>void;onHistory?:(id:number)=>void}) {
+  const [drafts,setDrafts] = useState<Record<string,{status:string;note:string}>>({});
+  return <table><thead><tr><th>风险</th><th>漏洞</th><th>合约</th><th>类别</th><th>处理状态</th>{detailed&&<><th>源码位置</th><th>复核操作</th></>}</tr></thead><tbody>{rows.map(row=>{
+    const key=String(row.id);
+    const draft=drafts[key] ?? {status:String(row.status ?? "needs_review"),note:String(row.review_note ?? "")};
+    return <tr key={row.id}>
+      <td><Status value={row.severity}/><small>风险分 {row.risk_score ?? "—"} · {row.risk_level ?? "—"}</small></td>
+      <td>{row.title}</td><td className="mono">{short(row.address,7)}</td><td>{row.category}</td>
+      <td><Status value={row.status ?? "needs_review"}/></td>
+      {detailed&&<td className="mono">{row.source_path ?? "—"}:{row.source_line ?? "—"}</td>}
+      {detailed&&<td>{canEdit&&onTriage?<div className="triage-controls">
+        <select value={draft.status} onChange={e=>setDrafts(current=>({...current,[key]:{...draft,status:e.target.value}}))}>
+          <option value="needs_review">待复核</option><option value="confirmed">已确认</option>
+          <option value="false_positive">误报</option><option value="accepted_risk">接受风险</option><option value="resolved">已修复</option>
+        </select>
+        <textarea rows={2} placeholder="误报/接受风险时填写原因" value={draft.note} onChange={e=>setDrafts(current=>({...current,[key]:{...draft,note:e.target.value}}))}/>
+        <button className="text-button" onClick={()=>onTriage(row.id,draft.status,draft.note)}>保存</button>
+        {onHistory&&<button className="text-button" onClick={()=>onHistory(row.id)}>处理历史</button>}
+      </div>:<span>只读</span>}</td>}
+    </tr>;
+  })}</tbody></table>;
 }
