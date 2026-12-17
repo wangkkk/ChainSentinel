@@ -723,7 +723,7 @@ app.get("/api/v1/contracts/:chainId/:address", async (request, reply) => {
       [contractId]
     ),
     db.query(
-      `SELECT id,fingerprint,category,title,description,severity,confidence,status,source_path,
+      `SELECT id,fingerprint,category,title,description,severity,confidence,risk_score,risk_level,status,reviewed_at,review_note,source_path,
               source_line,first_detected_at,last_detected_at
        FROM vulnerabilities WHERE contract_id=$1
        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
@@ -1396,7 +1396,7 @@ app.get("/api/v1/scans/:taskId/findings", async (request, reply) => {
 
   const result = await db.query(
     `SELECT v.id, v.fingerprint, v.category, v.title, v.description, v.severity,
-            v.confidence, v.status, v.source_path, v.source_line,
+            v.confidence, v.risk_score, v.risk_level, v.status, v.reviewed_at, v.review_note, v.source_path, v.source_line,
             v.first_detected_at, v.last_detected_at,
             COALESCE(jsonb_agg(DISTINCT jsonb_build_object(
               'engine', sr.engine, 'engineVersion', sr.engine_version,

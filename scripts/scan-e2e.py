@@ -104,9 +104,25 @@ def main() -> None:
     if not wake_evidence:
         raise AssertionError(f"Expected persisted Wake tx-origin finding; received: {findings}")
 
+    reentrancy = matching[0]
+    if not isinstance(reentrancy.get("risk_score"), int) or reentrancy.get("risk_level") not in {"critical", "high", "medium", "low", "informational"}:
+        raise AssertionError(f"Expected a persisted heuristic risk score: {reentrancy}")
+
+    finding_id = reentrancy["id"]
+    triaged = request("PATCH", f"/api/v1/findings/{finding_id}/triage", {
+        "status": "false_positive",
+        "note": "CI verifies the false-positive triage workflow."
+    })["data"]
+    if triaged["status"] != "false_positive" or not triaged.get("reviewed_at"):
+        raise AssertionError(f"Finding triage did not persist: {triaged}")
+
+    history = request("GET", f"/api/v1/findings/{finding_id}/triage-history")["data"]
+    if not history or history[0]["new_status"] != "false_positive":
+        raise AssertionError(f"Finding triage history was not recorded: {history}")
+
     print(
         "End-to-end scan passed: Slither reentrancy-eth and Wake tx-origin findings "
-        f"were persisted and returned by the API (taskId={task_id})."
+        f"were persisted, risk-scored and triaged (taskId={task_id})."
     )
 
 
