@@ -248,6 +248,7 @@ def run_fuzz(request: FuzzRequest):
         )
         echidna_contract_path = find_echidna_contract(request)
         has_echidna_property = echidna_contract_path is not None and any(
+            item.path.replace("\\", "/").lower().startswith("src/") and
             re.search(r"function\s+echidna_[A-Za-z0-9_]*\s*\(", item.content)
             for item in request.files if item.path.lower().endswith(".sol")
         )

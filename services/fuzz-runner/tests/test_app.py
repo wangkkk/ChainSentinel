@@ -149,3 +149,21 @@ def test_extracts_failures_from_wrapped_forge_json():
         }
     })
     assert len(findings) == 1
+
+
+def test_does_not_accept_an_echidna_property_only_under_test():
+    body = request_body()
+    for item in body["files"]:
+        if item["path"] == "src/EchidnaCounter.sol":
+            item["content"] = "pragma solidity ^0.8.30; contract EchidnaCounter { uint256 public count; }"
+    body["files"].append({
+        "path": "test/OnlyTestProperty.sol",
+        "content": "pragma solidity ^0.8.30; contract OnlyTestProperty { function echidna_ok() public pure returns (bool) { return true; } }"
+    })
+    request = runner.FuzzRequest(**body)
+    assert runner.find_echidna_contract(request) == "src/EchidnaCounter.sol"
+    assert not any(
+        item.path.lower().startswith("src/") and
+        __import__("re").search(r"function\\s+echidna_[A-Za-z0-9_]*\\s*\\(", item.content)
+        for item in request.files
+    )

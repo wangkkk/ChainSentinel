@@ -1246,7 +1246,7 @@ const fuzzTaskRequest = z.object({
   if (!echidnaTargetDeclared) {
     context.addIssue({code:"custom",message:"The Echidna target contract must be declared in a Solidity file under src/",path:["contractName"]});
   }
-  if (!value.files.some(file=>/function\s+echidna_[A-Za-z0-9_]*\s*\(/.test(file.content))) {
+  if (!value.files.some(file=>file.path.replace(/\\/g,"/").toLowerCase().startsWith("src/") && /function\s+echidna_[A-Za-z0-9_]*\s*\(/.test(file.content))) {
     context.addIssue({code:"custom",message:"An Echidna echidna_ property function is required",path:["files"]});
   }
   if (!isSupportedSolidityVersion(value.compilerVersion)) {
