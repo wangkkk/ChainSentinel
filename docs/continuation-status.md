@@ -6,7 +6,7 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
-- 当前 HEAD：`fb1ea97a9e921e09f049bda6058a8084812a1c17`
+- 当前 HEAD：`a4eac60bc0c1bfb2f8c3411dec6a6df255e8e917`
 - 本轮没有修改或合并 `main`。
 - 必须继续遵守三个排除项：联系人管理、人工漏洞披露审批、通知投递状态跟踪。
 
@@ -35,15 +35,15 @@
 
 ## 最新验证状态
 
-- 最新 CI：[#588](https://github.com/wangkkk/ChainSentinel/actions/runs/49958841229)，HEAD：`fb1ea97a9e921e09f049bda6058a8084812a1c17`。
+- 最新 CI：[#599](https://github.com/wangkkk/ChainSentinel/actions/runs/49959983299)，HEAD：`a4eac60bc0c1bfb2f8c3411dec6a6df255e8e917`。
 - 已通过：API typecheck/build、Web typecheck/build、API 单元与 PostgreSQL 集成测试、Scanner 测试、隔离 Runner 单测、Python 语法和运维 Shell 校验。
-- 当前正在执行 Wake Runner 镜像构建；之后还需验证 Mythril、Slither、Foundry/Echidna 容器与完整 Compose E2E。
+- 当前已通过 API typecheck，正在执行 API build；之后还需验证 API/DB 测试、Diamond facet 单测、Mythril/Slither/Fuzz 容器与完整 Compose E2E。
 - 七条链的只读 RPC smoke 已在前一轮 CI 成功；本轮仍会重复验证。
 
 ## 仍待完成或深化
 
 1. 等待当前 HEAD 的 CI 全部完成，修复剩余问题；尤其验证 12 版本编译器矩阵、风险复核 E2E、Fuzz pipeline 和备份恢复。
-2. 增加 EIP-2535 Diamond facet/loupe 代理识别；当前主要覆盖 EIP-1967、Beacon、EIP-1167。
+2. 继续扩展代理升级历史跟踪和异常 facet 变化检测；EIP-2535 Diamond facet/loupe 识别已实现，待 CI 验证。
 3. 扩展自定义 AST 规则类型和规则生命周期测试。
 4. 评估共享数据空间是否需要租户隔离；未实现并验证前，不得宣称有租户级隔离。
 5. 增加安全、性能、并发和长时间运行测试。

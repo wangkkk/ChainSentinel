@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 新增 EIP-2535 Diamond loupe/facet 检测，解析 facet 地址和函数选择器，持久化代理关系并自动加入 facet 源码采集队列。
+
+## Unreleased
+
 - 为归一化漏洞增加 0–100 启发式风险优先级分和风险级别，并提供确认、误报、接受风险、已修复等复核状态、原因记录、复核历史和审计日志。
 
 ## Unreleased

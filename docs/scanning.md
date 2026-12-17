@@ -82,3 +82,8 @@ Slither/自定义 AST 规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0
 自动化测试覆盖 API、队列、Worker、Scanner、Runner 和 PostgreSQL 的扫描闭环，也包含真实 Runner 容器检测样例。模拟源码和模拟 RPC 的 E2E 测试不能代替真实主网长期运行验证；主网只读 smoke test 目前只验证 RPC 链 ID 和区块高度。
 
 静态分析和符号执行只能提供风险线索，不能证明合约不存在漏洞，也不能替代人工安全审计。对外披露必须经过人工审核。
+
+
+## 代理与 Diamond facet 识别
+
+Source Worker 通过只读 JSON-RPC 识别 EIP-1967 implementation slot、Beacon implementation()、EIP-1167 Minimal Proxy，以及 EIP-2535 Diamond 的 `facetAddresses()` / `facetFunctionSelectors(address)`。Diamond 每个 facet 都会建立代理关系，保存函数选择器，并加入独立源码采集任务。单个 facet 读取失败不会丢弃其余可用 facet。该检测不发送交易，也不修改链上状态。

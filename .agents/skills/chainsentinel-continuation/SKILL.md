@@ -38,7 +38,7 @@ Email and Telegram delivery remain in scope. External messages must be explicitl
 - Compiler selection must match the source pragma. Wake uses request-level `--target-version`; Slither, Mythril, Foundry, and Echidna use per-request/per-process compiler selection. Never rely on one global mutable compiler setting across concurrent tasks.
 - Vulnerability findings are normalized and deduplicated across engines. Risk score is a 0–100 heuristic based on severity and confidence; it is not CVSS and must not be described as exploitability probability.
 - Vulnerability triage supports needs_review, confirmed, false_positive, accepted_risk, and resolved. false_positive and accepted_risk require a reason. Changes are recorded in triage history and audit logs.
-- Contract discovery includes historical backfill, live block monitoring, verified source acquisition, proxy detection, and normalized findings.
+- Contract discovery includes historical backfill, live block monitoring, verified source acquisition, proxy detection (EIP-1967, Beacon, EIP-1167, EIP-2535 Diamond), and normalized findings.
 - Migrations live in `database/migrations` and are applied lexicographically by `apps/api/src/database.ts`.
 - CI workflow: `.github/workflows/ci.yml`; Compose E2E scripts live under `scripts/`.
 - Multi-user authentication/RBAC, MFA/TOTP, email verification, email/Telegram notification adapters, asynchronous XLSX export, and backup/restore scripts are implemented; use current CI and feature-status docs to determine verification status.
@@ -54,8 +54,8 @@ Use the actual repository and `docs/feature-status.md` as the source of truth. C
    - Run full Docker Compose E2E for auth/RBAC, scanning, history discovery, continuous monitoring, custom rules, Foundry/Echidna, triage, and backup/restore.
    - Fix all failures at their root cause and update status docs only after verified results.
 2. **Proxy coverage**
-   - Add EIP-2535 Diamond loupe/facet discovery and persist facet-to-proxy relationships.
-   - Expand proxy upgrade tracking and tests beyond EIP-1967, Beacon, and EIP-1167.
+   - EIP-2535 Diamond loupe/facet discovery is implemented: facet addresses and selectors are persisted, and each facet is queued for source retrieval. Verify the current HEAD with tests.
+   - Continue expanding proxy upgrade history, stale-facet cleanup, and adversarial/malformed loupe-response tests.
 3. **Vulnerability analysis**
    - Expand custom AST matcher coverage and rule lifecycle tests.
    - Improve risk scoring with transparent, evidence-based factors; keep it clearly distinct from CVSS unless a valid CVSS implementation is added.

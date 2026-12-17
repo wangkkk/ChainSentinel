@@ -2,7 +2,7 @@
 
 **ChainSentinel** 是一个面向 EVM 智能合约的安全监控平台，目标是主动发现链上合约、获取已验证源码、执行多引擎安全分析、归并漏洞结果，并管理负责任的漏洞披露流程。
 
-> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，自定义 AST 规则已接入；多用户登录、RBAC、登录防爆破、TOTP MFA、邮箱验证、邮件/Telegram 手动通知、可选内部漏洞告警和异步 XLSX 导出已接入，正在进行 CI 与 Docker Compose 端到端验证；Foundry/Echidna 模糊测试已接入，生产部署与灾备脚本已加入，仍待 CI、OCI 实机和恢复演练验证。具体状态以[功能进度](docs/feature-status.md)为准。
+> **项目状态：早期开发阶段。** 已具备手动源码扫描、Slither/Wake 双引擎分析、历史区块回溯、持续区块监控、已验证源码采集、代理实现与 Diamond facet 识别、合约档案、漏洞统计和 XLSX 导出。模拟 RPC 端到端测试覆盖历史发现、持续追块、源码 outbox 和 Minimal Proxy 实现地址跟踪。Mythril 已加入可选深度分析 Runner，自定义 AST 规则已接入；多用户登录、RBAC、登录防爆破、TOTP MFA、邮箱验证、邮件/Telegram 手动通知、可选内部漏洞告警和异步 XLSX 导出已接入，正在进行 CI 与 Docker Compose 端到端验证；Foundry/Echidna 模糊测试已接入，生产部署与灾备脚本已加入，仍待 CI、OCI 实机和恢复演练验证。具体状态以[功能进度](docs/feature-status.md)为准。
 
 ## 项目目标
 
@@ -59,7 +59,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。
 - 新发现合约自动写入源码采集 outbox；配置 Etherscan API Key 后按限速策略获取已验证源码并创建扫描任务。
 - 按需通过 Sourcify API v2 查询单个合约，不批量遍历其接口。
-- EIP-1967、Beacon 和标准 EIP-1167 Minimal Proxy 识别，记录实现合约关系并加入扫描流程。
+- EIP-1967、Beacon、EIP-1167 Minimal Proxy 和 EIP-2535 Diamond 识别；Diamond 会解析 facet 地址与函数选择器，将每个 facet 关联到代理并加入源码采集。
 - 合约档案、部署记录、扫描历史、全局漏洞列表、漏洞统计 API。
 - Next.js 管理后台：总览、合约档案、漏洞列表、扫描任务、历史发现任务和自定义规则页面。
 - 多工作表 XLSX 导出：支持同步小型导出和 BullMQ 异步大型导出，含任务状态、权限控制、下载与过期清理；工作表行数有明确上限。
