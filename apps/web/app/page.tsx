@@ -23,6 +23,50 @@ const chainIcons: Record<number, string> = {
 };
 function chainLabel(chainId: number): string { return chainLabels[chainId] ?? `Chain ${chainId}`; }
 
+const installedSolcVersions = [
+  "0.8.30", "0.8.29", "0.8.28", "0.8.26", "0.8.24", "0.8.20",
+  "0.8.17", "0.8.0", "0.7.6", "0.6.12", "0.5.17", "0.4.26"
+];
+function compareSolcVersion(left: string, right: string): number {
+  const a = left.split(".").map(Number);
+  const b = right.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+function matchesSolcPragma(pragma: string, version: string): boolean {
+  return pragma.split("||").some(alternative => {
+    const constraints = [...alternative.matchAll(/(\\^|~|>=|<=|>|<)?\\s*(\\d+\\.\\d+\\.\\d+)/g)];
+    if (!constraints.length) return false;
+    return constraints.every(match => {
+      const operator = match[1] ?? "";
+      const target = match[2];
+      const comparison = compareSolcVersion(version, target);
+      if (operator === "^") {
+        const [major, minor] = target.split(".").map(Number);
+        const [candidateMajor, candidateMinor] = version.split(".").map(Number);
+        if (major === 0) return candidateMajor === 0 && candidateMinor === minor && comparison >= 0;
+        return candidateMajor === major && comparison >= 0;
+      }
+      if (operator === "~") {
+        const [major, minor] = target.split(".").map(Number);
+        const [candidateMajor, candidateMinor] = version.split(".").map(Number);
+        return candidateMajor === major && candidateMinor === minor && comparison >= 0;
+      }
+      if (operator === ">=") return comparison >= 0;
+      if (operator === ">") return comparison > 0;
+      if (operator === "<=") return comparison <= 0;
+      if (operator === "<") return comparison < 0;
+      return comparison === 0;
+    });
+  });
+}
+function resolveSolcVersion(source: string): string | null {
+  const match = source.match(/pragma\\s+solidity\\s+([^;]+);/i);
+  if (!match) return "0.8.30";
+  return installedSolcVersions.find(version => matchesSolcPragma(match[1], version)) ?? null;
+}
+
+
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "overview", label: "总览", icon: "◫" },
   { id: "contracts", label: "合约档案", icon: "◇" },
@@ -305,7 +349,7 @@ export default function Home() {
         body: JSON.stringify({
           chain: scanChain,
           address: scanAddress || "0x1111111111111111111111111111111111111111",
-          compilerVersion: "0.8.30",
+          compilerVersion: resolveSolcVersion(scanSource),
           files: [{ path: "src/RuleTest.sol", content: scanSource }]
         })
       });
@@ -330,9 +374,11 @@ export default function Home() {
     event.preventDefault();
     setFuzzBusy(true);
     try {
+      const compilerVersion = resolveSolcVersion(fuzzSource);
+      if (!compilerVersion) throw new Error("源码声明的 Solidity 版本不在当前预装的 12 个版本中。");
       const created = await api("/api/v1/fuzz-tasks", { method: "POST", body: JSON.stringify({
         chain: fuzzChain, address: fuzzAddress, contractName: fuzzContractName,
-        compilerVersion: "0.8.30", testLimit: Number(fuzzTestLimit), seqLen: Number(fuzzSeqLen),
+        compilerVersion, testLimit: Number(fuzzTestLimit), seqLen: Number(fuzzSeqLen),
         timeoutSeconds: 60, files: [{ path: "test/FuzzHarness.t.sol", content: fuzzSource }]
       })});
       const taskId = created.data.taskId as string;
@@ -353,8 +399,10 @@ export default function Home() {
   async function submitScan(event: React.FormEvent) {
     event.preventDefault();
     try {
+      const compilerVersion = resolveSolcVersion(scanSource);
+      if (!compilerVersion) throw new Error("源码声明的 Solidity 版本不在当前预装的 12 个版本中。");
       const result = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({
-        chain: scanChain, address: scanAddress, reason: "manual", compilerVersion: "0.8.30",
+        chain: scanChain, address: scanAddress, reason: "manual", compilerVersion,
         analysisProfile: scanProfile, files: [{ path: "src/Example.sol", content: scanSource }]
       })});
       setError(`扫描任务已创建：${result.data.taskId}`);
