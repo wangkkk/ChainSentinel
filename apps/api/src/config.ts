@@ -140,3 +140,19 @@ export function getChainRpcUrls(chain: SupportedChain): string[] {
 export function getChainRpcUrl(chain: SupportedChain): string | undefined {
   return getChainRpcUrls(chain)[0];
 }
+
+export const SUPPORTED_SOLIDITY_VERSIONS = [
+  "0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17",
+  "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"
+] as const;
+
+export function normalizeSolidityVersion(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = value.trim().match(/^v?(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-fA-F]+)?$/);
+  return match?.[1] ?? null;
+}
+
+export function isSupportedSolidityVersion(value: string | null | undefined): boolean {
+  const normalized = normalizeSolidityVersion(value);
+  return normalized !== null && (SUPPORTED_SOLIDITY_VERSIONS as readonly string[]).includes(normalized);
+}

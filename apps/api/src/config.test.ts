@@ -20,3 +20,12 @@ test("all supported EVM networks map to stable chain IDs", () => {
   }
   assert.equal(getChainNameById(999999), undefined);
 });
+
+test("normalizes and validates the shared Solidity compiler matrix", async () => {
+  const { isSupportedSolidityVersion, normalizeSolidityVersion, SUPPORTED_SOLIDITY_VERSIONS } = await import("./config.js");
+  assert.equal(SUPPORTED_SOLIDITY_VERSIONS.length, 12);
+  assert.equal(normalizeSolidityVersion("v0.8.30+commit.a1b79de6"), "0.8.30");
+  assert.equal(isSupportedSolidityVersion("0.4.26"), true);
+  assert.equal(isSupportedSolidityVersion("0.8.27"), false);
+  assert.equal(isSupportedSolidityVersion("latest"), false);
+});

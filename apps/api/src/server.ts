@@ -1,7 +1,7 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import Fastify from "fastify";
 import { z } from "zod";
-import { config, getChainId, getChainRpcUrl, getChainRpcUrls, SUPPORTED_CHAIN_IDS, SUPPORTED_CHAINS } from "./config.js";
+import { config, getChainId, getChainRpcUrl, getChainRpcUrls, SUPPORTED_CHAIN_IDS, SUPPORTED_CHAINS, isSupportedSolidityVersion } from "./config.js";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
 import { buildContractsWorkbook } from "./export-workbook.js";
@@ -942,6 +942,9 @@ const scanRequest = z.object({
   analysisProfile: z.enum(["standard", "deep"]).default("standard"),
   files: z.array(sourceFile).min(1).max(100)
 }).strict().superRefine((value, context) => {
+  if (value.compilerVersion && !isSupportedSolidityVersion(value.compilerVersion)) {
+    context.addIssue({ code: "custom", message: "Unsupported Solidity compiler version", path: ["compilerVersion"] });
+  }
   const totalBytes = value.files.reduce((sum, file) => sum + Buffer.byteLength(file.content, "utf8"), 0);
   if (totalBytes > 2 * 1024 * 1024) {
     context.addIssue({ code: "custom", message: "Source bundle exceeds 2 MiB", path: ["files"] });
@@ -1061,6 +1064,9 @@ const customRuleTestRequest = z.object({
   contractName: z.string().max(180).optional(),
   files: z.array(sourceFile).min(1).max(100)
 }).strict().superRefine((value, context) => {
+  if (value.compilerVersion && !isSupportedSolidityVersion(value.compilerVersion)) {
+    context.addIssue({ code: "custom", message: "Unsupported Solidity compiler version", path: ["compilerVersion"] });
+  }
   const totalBytes = value.files.reduce((sum, file) => sum + Buffer.byteLength(file.content, "utf8"), 0);
   if (totalBytes > 2 * 1024 * 1024) {
     context.addIssue({ code: "custom", message: "Source bundle exceeds 2 MiB", path: ["files"] });
@@ -1217,8 +1223,8 @@ const fuzzTaskRequest = z.object({
   if (!value.files.some(file=>/function\s+echidna_[A-Za-z0-9_]*\s*\(/.test(file.content))) {
     context.addIssue({code:"custom",message:"An Echidna echidna_ property function is required",path:["files"]});
   }
-  if (!/^v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?$/.test(value.compilerVersion)) {
-    context.addIssue({code:"custom",message:"Only Solidity 0.8.30 is supported by the fuzz runner",path:["compilerVersion"]});
+  if (!isSupportedSolidityVersion(value.compilerVersion)) {
+    context.addIssue({code:"custom",message:"Unsupported Solidity compiler version",path:["compilerVersion"]});
   }
 });
 
