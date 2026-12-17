@@ -4,6 +4,8 @@
 
 ## 已实现
 
+| 多链 EVM 网络支持 | 已接入，待最新 CI 验证 | Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；支持链配置、历史发现、实时监控、源码扫描和前端选择 |
+
 | 功能 | 状态 | 验证范围 / 限制 |
 |---|---|---|
 | Fastify API、PostgreSQL、Redis/BullMQ | 已实现 | CI 构建、类型检查、数据库集成测试 |

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 扩展 EVM 网络至 7 条：新增 Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；接通 RPC 主备、链 ID 校验、历史发现、实时监控、扫描与 Fuzz API、管理后台选择器和数据库迁移。
+- 管理后台根据 Solidity pragma 在 12 个预装编译器中自动选择版本；不支持的 pragma 会明确提示，不会错误降级到 0.8.30。
+
+## Unreleased
+
 - 为 Wake、Mythril、Foundry/Echidna Runner 加入与 Slither 一致的 12 个 Solidity 编译器版本矩阵；各引擎按请求选择编译器，避免多个并发任务互相覆盖全局版本。
 - 修复 Wake Runner 在只读容器中切换全局 SVM 版本时写入 HOME 失败的问题，改为使用 Wake 的请求级 `--target-version`。
 

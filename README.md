@@ -6,7 +6,7 @@
 
 ## 项目目标
 
-- 监控 Ethereum、BNB Smart Chain 和 Base。
+- 监控 Ethereum、BNB Smart Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet 和 Avalanche C-Chain。
 - 发现合约部署，跟踪合约及代理实现合约的变化，并支持多 RPC 节点故障切换。
 - 从支持的区块浏览器和源码验证平台获取已验证源码。
 - 通过统一适配接口调用多个安全分析引擎。
@@ -46,7 +46,7 @@
 Foundry / Echidna 深度测试通过独立 Fuzz Worker 和 Fuzz Runner 执行，不与静态分析容器共享运行环境。
 ```
 
-Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。Slither/自定义 AST 规则 Runner 预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30，并按源码元数据切换；Wake、Mythril、Foundry/Echidna 当前仍固定使用 0.8.30。版本不匹配时会明确阻塞或跳过，不会擅自使用错误编译器。
+Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。所有 Runner 统一预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30，并按源码 pragma 选择匹配版本；版本不匹配时会明确阻塞，不会擅自使用错误编译器。
 
 ## 当前功能
 
@@ -55,7 +55,7 @@ Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接�
 - Slither 检测基准集覆盖 9 类漏洞并包含 safe baseline。
 - 声明式 AST 自定义规则，支持成员访问、函数调用、函数可见性和 modifier 使用四种匹配器，可在扫描前试跑并保存历史。
 - 漏洞标准化、跨引擎指纹去重、证据和原始结果持久化。
-- Ethereum、BNB Chain、Base 指定区块范围的历史合约发现任务和持续区块监控。
+- Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain 七条 EVM 网络的历史合约发现任务和持续区块监控。
 - 顶层 CREATE、trace_block 和 Geth callTracer 内部创建发现；trace 不可用时明确标记降级。
 - 新发现合约自动写入源码采集 outbox；配置 Etherscan API Key 后按限速策略获取已验证源码并创建扫描任务。
 - 按需通过 Sourcify API v2 查询单个合约，不批量遍历其接口。

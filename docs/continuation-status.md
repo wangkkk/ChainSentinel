@@ -4,7 +4,7 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 当前分支：`develop`
-- 当前 HEAD：`f43f7f526070fd5a5c7e4ee4a1f6eb4c3e6c2a6d`
+- 当前 HEAD：`e671b8e33315539af2daebdfe10aa3dbfa78de73`
 - 本轮没有合并或修改 `main`。
 - 项目所有者明确排除以下功能，后续不得擅自实现：
   1. 联系人管理
@@ -14,6 +14,8 @@
 持续开发规则和完整验收标准见 [chainsentinel-continuation Skill](../.agents/skills/chainsentinel-continuation/SKILL.md)。
 
 ## 本轮已实现、仍需当前 HEAD CI 验证的功能
+
+- 新增 Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain，现支持 7 条 EVM 网络；链 ID、RPC 主备配置、历史发现、实时监控、源码采集、扫描 Worker、Fuzz API 和管理后台选择器已接通。
 
 - PostgreSQL 持久化登录防爆破、TOTP MFA、一次性恢复码、邮箱验证。
 - Resend 邮件与 Telegram 手动外发接口。
@@ -52,12 +54,12 @@
 
 ## 最新 CI 结果
 
-- 当前工作范围新增 4 条 EVM 网络：Polygon PoS（137）、Arbitrum One（42161）、OP Mainnet（10）、Avalanche C-Chain（43114），覆盖 API、扫描 Runner、历史发现、实时监控、前端选择器、RPC 配置和迁移；CI 尚待验证。
+- 当前工作范围新增 4 条 EVM 网络：Polygon PoS（137）、Arbitrum One（42161）、OP Mainnet（10）、Avalanche C-Chain（43114），覆盖 API、扫描 Runner、历史发现、实时监控、前端选择器、RPC 配置和数据库迁移。
 
-- Run `#559`（HEAD `df384769`）在 Mythril 镜像构建阶段暴露出前一轮移除编译器全局锁时代码清理误删 `app = FastAPI(...)` 的问题，导致 pytest 收集时报 `NameError: app is not defined`。已恢复应用实例并新增请求级 `SOLC_VERSION` 环境变量测试；等待新 CI 验证。
+- Run `#559`（HEAD `df384769`）在 Mythril 镜像构建阶段暴露出移除全局锁时代码清理误删 `app = FastAPI(...)` 的问题；已恢复应用实例并新增请求级 `SOLC_VERSION` 环境变量测试。
 
-- `develop` 当前 HEAD：`f43f7f526070fd5a5c7e4ee4a1f6eb4c3e6c2a6d`。
-- 最新 CI：[#557](https://github.com/wangkkk/ChainSentinel/actions/runs/49955723434)，正在执行；不得提前标记通过。
+- `develop` 当前 HEAD：`e671b8e33315539af2daebdfe10aa3dbfa78de73`。
+- 最新 CI：[#574](https://github.com/wangkkk/ChainSentinel/actions/runs/49957471510)，正在执行；独立主网只读检查已通过七条链的 chain ID / block height 验证，API 全流程仍待完成。
 - 之前 `2681a9b` 的 CI 在 Scanner 单测失败：测试仍把 0.8.24 当作不支持版本，而当前 Fuzz Runner 已正式纳入该版本。已将负向用例改为真正未安装的 0.8.27，并补充 0.4.26 接受测试。
 
 ## CI 当前状态与下一步

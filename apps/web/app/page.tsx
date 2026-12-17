@@ -344,12 +344,14 @@ export default function Home() {
 
   async function testRule(rule: Json) {
     try {
+      const compilerVersion = resolveSolcVersion(scanSource);
+      if (!compilerVersion) throw new Error("源码声明的 Solidity 版本不在当前预装的 12 个版本中。");
       const result = await api(`/api/v1/custom-rules/${encodeURIComponent(rule.rule_key)}/test`, {
         method: "POST",
         body: JSON.stringify({
           chain: scanChain,
           address: scanAddress || "0x1111111111111111111111111111111111111111",
-          compilerVersion: resolveSolcVersion(scanSource),
+          compilerVersion,
           files: [{ path: "src/RuleTest.sol", content: scanSource }]
         })
       });
