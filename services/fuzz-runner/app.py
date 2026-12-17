@@ -44,7 +44,7 @@ class SourceFile(BaseModel):
 
 
 class FuzzRequest(BaseModel):
-    chain: Literal["ethereum", "bsc", "base"]
+    chain: Literal["ethereum", "bsc", "base", "polygon", "arbitrum", "optimism", "avalanche"]
     address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
     contract_name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")
     compiler_version: str = Field(default="0.8.30", max_length=80)

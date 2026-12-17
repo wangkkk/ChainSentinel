@@ -4,6 +4,25 @@ import { useCallback, useEffect, useState } from "react";
 
 type Tab = "overview" | "contracts" | "findings" | "scans" | "fuzz" | "discovery" | "rules" | "users" | "account" | "audit";
 type Json = Record<string, any>;
+
+const chainOptions = [
+  { value: "ethereum", label: "Ethereum" },
+  { value: "bsc", label: "BNB Chain" },
+  { value: "base", label: "Base" },
+  { value: "polygon", label: "Polygon PoS" },
+  { value: "arbitrum", label: "Arbitrum One" },
+  { value: "optimism", label: "OP Mainnet" },
+  { value: "avalanche", label: "Avalanche C-Chain" }
+] as const;
+const chainLabels: Record<number, string> = {
+  1: "Ethereum", 56: "BNB Chain", 8453: "Base", 137: "Polygon PoS",
+  42161: "Arbitrum One", 10: "OP Mainnet", 43114: "Avalanche C-Chain"
+};
+const chainIcons: Record<number, string> = {
+  1: "Ξ", 56: "B", 8453: "◉", 137: "⬡", 42161: "A", 10: "O", 43114: "▲"
+};
+function chainLabel(chainId: number): string { return chainLabels[chainId] ?? `Chain ${chainId}`; }
+
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: "overview", label: "总览", icon: "◫" },
   { id: "contracts", label: "合约档案", icon: "◇" },
@@ -388,7 +407,7 @@ export default function Home() {
             {(stats.severities ?? []).length ? <div className="severity-list">{stats.severities.map((item: Json) => <div className="severity-row" key={item.severity}><span className={`severity-dot ${item.severity}`}></span><span>{item.severity}</span><strong>{item.count}</strong><div className="bar"><i style={{width:`${Math.min(100, Number(item.count) / Math.max(1, Number(totals.findings)) * 100)}%`}}/></div></div>)}</div> : <Empty text="暂无漏洞统计数据"/>}
           </div>
           <div className="panel"><PanelTitle title="链分布" sub="按链统计合约与部署"/>
-            <div className="chain-list">{(stats.chains ?? []).map((item: Json) => <div className="chain-row" key={item.chain_id}><div className="chain-icon">{Number(item.chain_id)===1?"Ξ":Number(item.chain_id)===56?"B":"◉"}</div><div><strong>{Number(item.chain_id)===1?"Ethereum":Number(item.chain_id)===56?"BNB Chain":"Base"}</strong><small>Chain ID {item.chain_id}</small></div><b>{item.contracts}</b><small>合约</small></div>)}</div>
+            <div className="chain-list">{(stats.chains ?? []).map((item: Json) => <div className="chain-row" key={item.chain_id}><div className="chain-icon">{chainIcons[Number(item.chain_id)] ?? "◉"}</div><div><strong>{chainLabel(Number(item.chain_id))}</strong><small>Chain ID {item.chain_id}</small></div><b>{item.contracts}</b><small>合约</small></div>)}</div>
           </div>
         </section>
         <section className="two-column">
@@ -404,7 +423,7 @@ export default function Home() {
       {active === "findings" && <div className="content"><div className="toolbar"><div><h2>漏洞列表</h2><p>来自 Slither、Wake、Mythril 和自定义规则的归一化结果。</p></div><span className="count">{data.pagination?.total ?? (data.data?.length ?? 0)} 条记录</span></div><div className="panel"><FindingTable rows={data.data ?? []} detailed/></div></div>}
 
       {active === "scans" && <div className="content"><div className="toolbar"><div><h2>扫描任务</h2><p>提交源码，或查看自动采集源码触发的扫描任务。</p></div></div>
-        <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="当前 Runner 固定使用 Solidity 0.8.30"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label>分析配置<select value={scanProfile} onChange={e=>setScanProfile(e.target.value)}><option value="standard">标准分析（Slither + Wake）</option><option value="deep">深度分析（追加 Mythril）</option></select></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
+        <div className="panel form-panel"><PanelTitle title="提交 Solidity 源码" sub="根据源码编译版本自动选择预装编译器（12 个版本）"/><form onSubmit={submitScan} className="form-grid"><label>目标链<select value={scanChain} onChange={e=>setScanChain(e.target.value)}>{chainOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>合约地址<input required value={scanAddress} onChange={e=>setScanAddress(e.target.value)} placeholder="0x..."/></label><label>分析配置<select value={scanProfile} onChange={e=>setScanProfile(e.target.value)}><option value="standard">标准分析（Slither + Wake）</option><option value="deep">深度分析（追加 Mythril）</option></select></label><label className="full">Solidity 源码<textarea rows={8} value={scanSource} onChange={e=>setScanSource(e.target.value)}/></label><div className="full"><button className="button primary">创建扫描任务</button></div></form></div>
         <div className="panel"><PanelTitle title="扫描历史" sub="最近 100 条任务"/><ScanTable rows={data.data ?? []} detailed/></div>
       </div>}
 
@@ -413,7 +432,7 @@ export default function Home() {
         {auth.role !== "viewer" && <div className="panel form-panel">
           <PanelTitle title="创建模糊测试任务" sub="需要提供 test_ 测试函数和 echidna_ 布尔属性；仅支持 Solidity 0.8.30"/>
           <form className="form-grid" onSubmit={submitFuzz}>
-            <label>目标链<select value={fuzzChain} onChange={e=>setFuzzChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label>
+            <label>目标链<select value={fuzzChain} onChange={e=>setFuzzChain(e.target.value)}>{chainOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label>目标合约地址<input required pattern="0x[0-9a-fA-F]{40}" value={fuzzAddress} onChange={e=>setFuzzAddress(e.target.value)} placeholder="0x..."/></label>
             <label>模糊测试合约名<input required pattern="[A-Za-z_][A-Za-z0-9_]{0,79}" value={fuzzContractName} onChange={e=>setFuzzContractName(e.target.value)}/></label>
             <label>测试序列数<input type="number" min="100" max="100000" value={fuzzTestLimit} onChange={e=>setFuzzTestLimit(e.target.value)}/></label>
@@ -427,7 +446,7 @@ export default function Home() {
       </div>}
 
       {active === "discovery" && <div className="content"><div className="toolbar"><div><h2>链上发现</h2><p>指定区块范围回溯部署记录；实时监控独立运行。</p></div></div>
-        <div className="panel form-panel"><PanelTitle title="创建历史回溯任务" sub="包含起止区块，最多 1,000,001 个区块"/><form className="form-grid compact" onSubmit={createDiscovery}><label>目标链<select value={chain} onChange={e=>setChain(e.target.value)}><option value="ethereum">Ethereum</option><option value="bsc">BNB Chain</option><option value="base">Base</option></select></label><label>起始区块<input type="number" min="0" value={startBlock} onChange={e=>setStartBlock(e.target.value)}/></label><label>结束区块<input type="number" min="0" value={endBlock} onChange={e=>setEndBlock(e.target.value)}/></label><div className="align-end"><button className="button primary">开始回溯</button></div></form></div>
+        <div className="panel form-panel"><PanelTitle title="创建历史回溯任务" sub="包含起止区块，最多 1,000,001 个区块"/><form className="form-grid compact" onSubmit={createDiscovery}><label>目标链<select value={chain} onChange={e=>setChain(e.target.value)}>{chainOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>起始区块<input type="number" min="0" value={startBlock} onChange={e=>setStartBlock(e.target.value)}/></label><label>结束区块<input type="number" min="0" value={endBlock} onChange={e=>setEndBlock(e.target.value)}/></label><div className="align-end"><button className="button primary">开始回溯</button></div></form></div>
         <div className="panel"><PanelTitle title="发现任务" sub="可暂停、恢复或取消"/><table><thead><tr><th>链</th><th>区块范围</th><th>进度</th><th>状态</th><th>Trace</th><th>操作</th></tr></thead><tbody>{(data.data ?? []).map((job:Json)=><tr key={job.id}><td>{job.chain_id}</td><td className="mono">{job.start_block} – {job.end_block}</td><td className="mono">{job.next_block} / {job.end_block}</td><td><Status value={job.status}/></td><td><Status value={job.trace_status}/></td><td className="actions">{job.status==="running"||job.status==="queued"?<button onClick={()=>void controlJob(job.id,"pause")}>暂停</button>:null}{job.status==="paused"?<button onClick={()=>void controlJob(job.id,"resume")}>恢复</button>:null}{["running","queued","paused"].includes(job.status)?<button className="danger-link" onClick={()=>void controlJob(job.id,"cancel")}>取消</button>:null}</td></tr>)}</tbody></table>{!data.data?.length&&<Empty text="暂无发现任务"/>}</div>
       </div>}
 

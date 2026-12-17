@@ -10,6 +10,22 @@ const chains = [
   {
     name: "base", chainId: 8453,
     urls: [process.env.BASE_RPC_URL, "https://base-rpc.publicnode.com", "https://mainnet.base.org"].filter(Boolean)
+  },
+  {
+    name: "polygon", chainId: 137,
+    urls: [process.env.POLYGON_RPC_URL, "https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"].filter(Boolean)
+  },
+  {
+    name: "arbitrum", chainId: 42161,
+    urls: [process.env.ARBITRUM_RPC_URL, "https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"].filter(Boolean)
+  },
+  {
+    name: "optimism", chainId: 10,
+    urls: [process.env.OPTIMISM_RPC_URL, "https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"].filter(Boolean)
+  },
+  {
+    name: "avalanche", chainId: 43114,
+    urls: [process.env.AVALANCHE_RPC_URL, "https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc"].filter(Boolean)
   }
 ];
 

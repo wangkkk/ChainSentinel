@@ -37,7 +37,7 @@ class SourceFile(BaseModel):
 
 
 class RunRequest(BaseModel):
-    chain: Literal["ethereum", "bsc", "base"]
+    chain: Literal["ethereum", "bsc", "base", "polygon", "arbitrum", "optimism", "avalanche"]
     address: str = Field(pattern=r"^0x[a-fA-F0-9]{40}$")
     compiler_version: str | None = Field(default=None, max_length=80)
     contract_name: str | None = Field(default=None, max_length=180)
