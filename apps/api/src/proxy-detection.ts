@@ -4,12 +4,6 @@ export type ProxyInfo =
   | { type: "eip1967" | "beacon" | "minimal-proxy"; implementationAddress: string; beaconAddress: string | null }
   | { type: "diamond"; implementationAddress: null; beaconAddress: null; facets: ProxyFacet[] };
 
-export interface ProxyInfo {
-  type: ProxyType;
-  implementationAddress: string;
-  beaconAddress: string | null;
-}
-
 export interface ReadOnlyRpc {
   call<T>(method: string, params: unknown[]): Promise<T>;
 }
