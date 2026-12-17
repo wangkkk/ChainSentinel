@@ -84,10 +84,10 @@ jobs:
         run: docker build -t chainsentinel-runner:test services/runner
       - name: Run real Slither integration smoke test in an isolated container
         run: |
+          # solc-select compiler binaries execute from this tmpfs, so it must be mounted exec.
           docker run --rm --network none --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --cap-drop ALL --security-opt no-new-privileges \
-            # solc-select compiler binaries execute from this tmpfs, so it must be mounted exec.
             --tmpfs /home/runner:rw,exec,nosuid,nodev,size=512m,uid=10001,gid=10001,mode=0700 \
             --memory 2g --cpus 1 --pids-limit 128 \
             -v "$PWD/services/runner/runner_integration_check.py:/opt/smoke_test.py:ro" \
