@@ -106,6 +106,8 @@ Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER
 - `GET /api/v1/contracts`：分页查询合约档案。
 - `GET /api/v1/contracts/{chainId}/{address}`：查询合约详情。
 - `GET /api/v1/stats`：查询统计数据。
+- `GET /api/v1/findings`：按链、严重程度、风险级别和复核状态查询漏洞。
+- `PATCH /api/v1/findings/{findingId}/triage`：更新漏洞复核状态并保留处理历史。
 - `GET /api/v1/exports/contracts.xlsx`：导出 Excel 工作簿。
 
 详细请求格式和限制见[API 文档](docs/api.md)。生产环境必须配置至少 32 个字符的 `API_ACCESS_TOKEN`，作为管理员级运维凭据。普通用户通过管理后台登录，使用数据库会话和角色权限；服务级 Token 不会注入 Web 容器，也不会下发到浏览器。

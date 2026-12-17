@@ -73,7 +73,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 参数说明：
 
-- `chain`：`ethereum`、`bsc` 或 `base`。
+- `chain`：`ethereum`、`bsc`、`base`、`polygon`、`arbitrum`、`optimism` 或 `avalanche`。
 - `address`：20 字节 EVM 地址。
 - `reason`：`manual`、`deployment` 或 `rescan`，默认是 `manual`。
 - `compilerVersion`：可选的 Solidity 编译器版本。
@@ -107,7 +107,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 - `POST /api/v1/custom-rules/{ruleKey}/test`：提交源码试跑单条规则。
 - `GET /api/v1/custom-rules/{ruleKey}/tests`：查询最近 50 次试跑记录。
 
-创建并启用的规则会自动加入后续扫描任务。支持 `member_access` 和 `function_call` 两种 AST 匹配类型。完整定义见[自定义规则说明](custom-rules.md)。
+创建并启用的规则会自动加入后续扫描任务。支持 `member_access`、`function_call`、`function_visibility` 和 `modifier_usage` 四种 AST 匹配类型。完整定义见[自定义规则说明](custom-rules.md)。
 
 ## 扫描任务列表
 
@@ -115,7 +115,16 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 ## 全局漏洞列表
 
-`GET /api/v1/findings?page=1&pageSize=25&chainId=1&severity=high&status=open&category=reentrancy`：分页查询漏洞，可按链、严重程度、状态和类别筛选。
+`GET /api/v1/findings?page=1&pageSize=25&chainId=1&severity=high&riskLevel=critical&status=needs_review&category=reentrancy`：分页查询漏洞，可按链、引擎严重程度、启发式风险级别、复核状态和类别筛选；结果包含风险分、风险级别、复核时间与复核说明。
+
+## 漏洞复核与风险优先级
+
+漏洞列表按启发式风险分从高到低排序。风险分为 0–100 的内部优先级分，结合漏洞严重程度与引擎置信度计算，不是 CVSS，也不表示漏洞可利用概率。
+
+- `PATCH /api/v1/findings/{findingId}/triage`：更新漏洞处理状态。`status` 可选 `needs_review`、`confirmed`、`false_positive`、`accepted_risk`、`resolved`；`false_positive` 和 `accepted_risk` 必须提供至少 5 个字符的 `note`。分析员和管理员可操作，只读用户不能修改。
+- `GET /api/v1/findings/{findingId}/triage-history`：查询最近 100 条复核历史，包括原状态、新状态、说明、操作人和时间。
+
+状态变更、复核历史和审计日志在同一数据库事务中提交；任何一步失败都会回滚，避免状态更新成功但历史记录缺失。
 
 ## 查询扫描任务
 
@@ -157,7 +166,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 }
 ```
 
-- `chain`：`ethereum`、`bsc` 或 `base`。
+- `chain`：`ethereum`、`bsc`、`base`、`polygon`、`arbitrum`、`optimism` 或 `avalanche`。
 - `startBlock` / `endBlock`：包含首尾的区块范围，最多 1,000,001 个区块。
 - `chunkSize`：每个队列批次的区块数，范围 1–2000，默认 100。
 - 对应链必须配置 HTTP/HTTPS RPC URL，否则返回 HTTP 503。
@@ -177,7 +186,7 @@ Next.js 管理后台地址默认为 `http://localhost:3001`，页面通过服务
 
 按链 ID 和地址依次查询 Sourcify API v2、Etherscan API V2。Sourcify 优先；未取得源码时，在配置了 `ETHERSCAN_API_KEY` 的情况下回退到 Etherscan。只接受 Solidity 源文件，并限制最多 100 个文件、总大小 2 MiB。成功获取后会标记源码来源与已验证状态，保存源码版本并创建扫描任务。
 
-当前 Slither、Wake 和 Mythril Runner 均仅预装 Solidity 0.8.30。其他编译器版本的已验证源码仍会保存，但扫描任务会按 Runner 能力明确阻塞，不会使用错误版本编译。
+Slither、自定义 AST、Wake、Mythril 和 Foundry/Echidna Runner 均预装 12 个 Solidity 编译器版本：0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30。Runner 按请求指定版本；不支持的版本会明确阻塞，不会回退到其他编译器。
 
 ## 自动发现后的源码采集
 
