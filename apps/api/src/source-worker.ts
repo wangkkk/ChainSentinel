@@ -82,6 +82,10 @@ async function detectAndStoreProxy(job: { contract_id: number; chain_id: number;
   const client = await db.connect();
   try {
     await client.query("BEGIN");
+    await client.query(
+      "DELETE FROM contract_proxy_relations WHERE proxy_contract_id=$1 AND TRIM(implementation_address) <> ALL($2::text[])",
+      [Number(job.contract_id), targets.map(target => target.address)]
+    );
     for (const target of targets) {
       const implementation = await client.query(
         "INSERT INTO contracts(chain_id,address,is_verified) VALUES($1,$2,FALSE) ON CONFLICT(chain_id,address) DO UPDATE SET address=EXCLUDED.address RETURNING id",
