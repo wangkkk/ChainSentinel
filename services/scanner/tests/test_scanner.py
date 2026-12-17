@@ -241,3 +241,24 @@ def test_fuzz_request_accepts_supported_legacy_compiler():
     body["compiler_version"] = "0.4.26"
     response = client.post("/api/v1/fuzz/run", json=body)
     assert response.status_code == 200
+
+
+def test_scan_and_fuzz_models_accept_all_supported_evm_chains():
+    from app.main import ScanRequest, FuzzRequest
+
+    chains = ["ethereum", "bsc", "base", "polygon", "arbitrum", "optimism", "avalanche"]
+    for chain in chains:
+        scan = ScanRequest(
+            chain=chain,
+            address=ADDRESS,
+            files=[{"path": "Vault.sol", "content": "pragma solidity 0.8.30; contract Vault {}"}]
+        )
+        fuzz = FuzzRequest(
+            chain=chain,
+            address=ADDRESS,
+            contract_name="Vault",
+            compiler_version="0.8.30",
+            files=[{"path": "Vault.sol", "content": "pragma solidity 0.8.30; contract Vault {}"}]
+        )
+        assert scan.chain == chain
+        assert fuzz.chain == chain
