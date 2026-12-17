@@ -100,3 +100,38 @@ def test_run_matches_function_visibility_and_modifier_usage(monkeypatch, tmp_pat
     findings = custom.run(tmp_path, [visibility, modifier])
     assert {finding["ruleId"] for finding in findings} == {"custom.external-entry", "custom.only-owner"}
     assert all(finding["line"] == 8 for finding in findings)
+
+
+def test_state_variable_rules_match_visibility_and_mutability():
+    visibility_rule = {
+        **rule(), "match": {"type": "state_variable_visibility", "visibility": "public"}
+    }
+    mutability_rule = {
+        **rule(), "match": {"type": "state_variable_mutability", "mutability": "immutable"}
+    }
+    variable = SimpleNamespace(visibility="public", is_constant=False, is_immutable=True)
+    assert custom.matches(None, custom.validate_rule(visibility_rule), node=variable)
+    assert custom.matches(None, custom.validate_rule(mutability_rule), node=variable)
+    variable.is_immutable = False
+    assert not custom.matches(None, custom.validate_rule(mutability_rule), node=variable)
+
+
+def test_run_emits_state_variable_visibility_and_mutability_findings(monkeypatch, tmp_path):
+    source = tmp_path / "src" / "Vault.sol"
+    source.parent.mkdir()
+    source.write_text("contract Vault {}")
+    filename = SimpleNamespace(relative="src/Vault.sol", short="Vault.sol", absolute=str(source))
+    variable = SimpleNamespace(
+        name="admin", visibility="public", is_constant=False, is_immutable=False,
+        source_mapping=SimpleNamespace(lines=[8], filename=filename)
+    )
+    contract = SimpleNamespace(
+        name="Vault", state_variables_declared=[variable], state_variables=[variable],
+        functions_declared=[], functions=[]
+    )
+    monkeypatch.setattr(custom, "Slither", lambda _target: SimpleNamespace(contracts_derived=[contract], contracts=[contract]))
+    visibility_rule = {**rule(), "id": "public-admin", "match": {"type": "state_variable_visibility", "visibility": "public"}}
+    mutable_rule = {**rule(), "id": "mutable-admin", "match": {"type": "state_variable_mutability", "mutability": "mutable"}}
+    findings = custom.run(tmp_path, [visibility_rule, mutable_rule])
+    assert {item["ruleId"] for item in findings} == {"public-admin", "mutable-admin"}
+    assert all(item["file"] == "src/Vault.sol" and item["line"] == 8 for item in findings)

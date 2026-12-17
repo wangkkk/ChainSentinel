@@ -63,6 +63,15 @@ def matches(expression, rule: dict, node=None, function=None) -> bool:
     match = rule["match"]
     if match["type"] == "function_visibility":
         return function is not None and getattr(function, "visibility", None) == match["visibility"]
+    if match["type"] == "state_variable_visibility":
+        return node is not None and getattr(node, "visibility", None) == match["visibility"]
+    if match["type"] == "state_variable_mutability":
+        if node is None:
+            return False
+        actual = "constant" if getattr(node, "is_constant", False) else (
+            "immutable" if getattr(node, "is_immutable", False) else "mutable"
+        )
+        return actual == match["mutability"]
     if match["type"] == "modifier_usage":
         if function is None:
             return False
@@ -148,6 +157,29 @@ def run(project_root: Path, rules: list[dict]) -> list[dict]:
         slither = Slither(str(target))
         contracts = getattr(slither, "contracts_derived", None) or slither.contracts
         for contract in contracts:
+            state_variables = getattr(contract, "state_variables_declared", None) or getattr(contract, "state_variables", [])
+            for variable in state_variables:
+                for rule in normalized_rules:
+                    if rule["match"]["type"] not in {"state_variable_visibility", "state_variable_mutability"}:
+                        continue
+                    if not matches(None, rule, node=variable):
+                        continue
+                    file_path, line, end_line = source_location(variable, project_root)
+                    key = (rule["id"], contract.name, variable.name, file_path, line)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    actual_mutability = "constant" if getattr(variable, "is_constant", False) else (
+                        "immutable" if getattr(variable, "is_immutable", False) else "mutable"
+                    )
+                    findings.append({
+                        "engine": "custom-rules", "ruleId": rule["id"], "category": rule["category"],
+                        "title": rule["name"], "description": rule["description"],
+                        "severity": rule["severity"], "confidence": rule["confidence"],
+                        "file": file_path, "line": line, "endLine": end_line,
+                        "evidence": f"{variable.visibility} {actual_mutability} state variable {contract.name}.{variable.name}",
+                        "raw": {"contract": contract.name, "state_variable": variable.name, "match": rule["match"]}
+                    })
             functions = getattr(contract, "functions_declared", None) or contract.functions
             for function in functions:
                 for rule in normalized_rules:
@@ -173,7 +205,7 @@ def run(project_root: Path, rules: list[dict]) -> list[dict]:
                     if expression is None and not getattr(node, "irs", None):
                         continue
                     for rule in normalized_rules:
-                        if rule["match"]["type"] in {"function_visibility", "modifier_usage"}:
+                        if rule["match"]["type"] in {"function_visibility", "modifier_usage", "state_variable_visibility", "state_variable_mutability"}:
                             continue
                         if not matches(expression, rule, node):
                             continue

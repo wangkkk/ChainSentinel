@@ -9,6 +9,8 @@ MATCH_KEYS = {
     "function_call": {"type", "name"},
     "function_visibility": {"type", "visibility"},
     "modifier_usage": {"type", "name"},
+    "state_variable_visibility": {"type", "visibility"},
+    "state_variable_mutability": {"type", "mutability"},
 }
 
 
@@ -57,11 +59,21 @@ def validate_rule(rule: dict) -> dict:
         if visibility not in {"public", "external", "internal", "private"}:
             raise ValueError("function_visibility requires public, external, internal or private")
         normalized_match["visibility"] = visibility
-    else:
+    elif kind == "modifier_usage":
         modifier_name = str(match.get("name", ""))
         if not IDENTIFIER_PATTERN.fullmatch(modifier_name):
             raise ValueError("modifier_usage requires a valid modifier name")
         normalized_match["name"] = modifier_name
+    elif kind == "state_variable_visibility":
+        visibility = str(match.get("visibility", "")).lower()
+        if visibility not in {"public", "internal", "private"}:
+            raise ValueError("state_variable_visibility requires public, internal or private")
+        normalized_match["visibility"] = visibility
+    elif kind == "state_variable_mutability":
+        mutability = str(match.get("mutability", "")).lower()
+        if mutability not in {"constant", "immutable", "mutable"}:
+            raise ValueError("state_variable_mutability requires constant, immutable or mutable")
+        normalized_match["mutability"] = mutability
     return {
         "id": rule_id, "name": name, "description": description,
         "category": category, "severity": severity, "confidence": confidence,

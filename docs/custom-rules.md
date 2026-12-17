@@ -51,6 +51,26 @@
 
 可用于检查 onlyOwner、nonReentrant 等 modifier 的使用情况；它只匹配语法结构，不会证明 modifier 的实现本身安全。
 
+### state_variable_visibility
+
+匹配状态变量的可见性：
+
+~~~json
+{ "type": "state_variable_visibility", "visibility": "public" }
+~~~
+
+支持 public、internal 和 private。适合检查不应公开暴露的状态变量；public getter 本身不等于存在漏洞，需结合业务语义判断。
+
+### state_variable_mutability
+
+匹配状态变量的可变性：
+
+~~~json
+{ "type": "state_variable_mutability", "mutability": "mutable" }
+~~~
+
+支持 constant、immutable 和 mutable。可用于发现本应固定的配置值仍可被修改的情况；规则只匹配声明属性，不会推断业务预期。
+
 ## 规则定义
 
 ```json
@@ -96,4 +116,4 @@
 - 自定义规则作为独立的 `custom-rules` 引擎结果保存，和 Slither/Wake/Mythril 的 Finding 一起进入统一归并流程。
 - 自定义规则与 Slither 共用编译器选择器，支持 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；缺少或不支持的编译器版本会标记为 blocked，不使用错误版本编译。
 - 规则执行超时或编译失败会明确返回 failed，不能静默跳过。
-- 目前支持成员访问、函数调用、函数可见性和 modifier 使用四种匹配器；复杂跨函数数据流、权限上下文和经济模型规则仍需后续扩展。
+- 目前支持成员访问、函数调用、函数可见性、modifier 使用、状态变量可见性和状态变量可变性六种匹配器；复杂跨函数数据流、权限上下文和经济模型规则仍需后续扩展。

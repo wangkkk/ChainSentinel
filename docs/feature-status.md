@@ -14,7 +14,7 @@
 | Mythril 深度分析 | 多版本实现中，待 CI 验证 | 独立可选容器；已加入 12 个 Solidity 版本的安装矩阵，分析时通过 SOLC_VERSION 选择，保留 tx.origin / SWC-115 符号执行样例。
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
 | 风险评分与误报复核 | 已实现，待 E2E 验证 | 按严重级别与置信度生成 0–100 启发式优先级分（不是 CVSS）；支持确认、误报、接受风险、已修复状态和复核历史；false_positive / accepted_risk 必须填写原因。
-| 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、function_visibility、modifier_usage 四种 AST 匹配器；真实 Slither Runner E2E |
+| 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、function_visibility、modifier_usage、state_variable_visibility、state_variable_mutability 六种 AST 匹配器；覆盖函数与状态变量声明，真实 Slither Runner E2E |
 | Slither 检测基准库 | 已实现 | 多类别 Solidity fixture 和 safe baseline |
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
 | 实时区块监控 | 已实现 | 模拟 RPC E2E；主网只读 smoke 只验证 chain ID / block height；多 RPC 故障切换和节点级限速已加入 |

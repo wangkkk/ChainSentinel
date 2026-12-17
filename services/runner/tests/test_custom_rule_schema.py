@@ -104,3 +104,25 @@ def test_rejects_invalid_function_visibility():
         assert False, "expected invalid visibility to fail"
     except ValueError as error:
         assert "function_visibility" in str(error)
+
+
+def test_valid_state_variable_visibility_rule_is_normalized():
+    rule = valid_rule()
+    rule["match"] = {"type": "state_variable_visibility", "visibility": "public"}
+    assert validate_rule(rule)["match"] == {"type": "state_variable_visibility", "visibility": "public"}
+
+
+def test_valid_state_variable_mutability_rule_is_normalized():
+    rule = valid_rule()
+    rule["match"] = {"type": "state_variable_mutability", "mutability": "immutable"}
+    assert validate_rule(rule)["match"] == {"type": "state_variable_mutability", "mutability": "immutable"}
+
+
+def test_rejects_invalid_state_variable_mutability():
+    rule = valid_rule()
+    rule["match"] = {"type": "state_variable_mutability", "mutability": "writeable"}
+    try:
+        validate_rule(rule)
+        assert False, "expected invalid mutability to fail"
+    except ValueError as error:
+        assert "state_variable_mutability" in str(error)

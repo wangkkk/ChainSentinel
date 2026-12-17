@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 自定义 AST 规则新增状态变量可见性和可变性匹配器，覆盖 public/internal/private 以及 constant/immutable/mutable 声明，并补充 schema、执行器和端到端单元测试。
+
+## Unreleased
+
 - 强化代理识别对抗性输入处理：严格校验 ABI 地址填充和 bytes4 返回值，去重 Diamond facet selector，并识别附带 immutable arguments 的 EIP-1167 克隆合约。
 - 修复 Mythril Runner 超时配置在容器启动后动态设置时未同步到 CPU 限制、执行参数和进程超时的问题。
 
