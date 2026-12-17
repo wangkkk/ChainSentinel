@@ -13,6 +13,7 @@
 | Wake 第二静态分析引擎 | 多版本实现中，待 CI 验证 | 独立隔离容器；已加入 12 个 Solidity 版本的安装和真实 detector 编译矩阵；编译器版本由每次分析请求指定。
 | Mythril 深度分析 | 多版本实现中，待 CI 验证 | 独立可选容器；已加入 12 个 Solidity 版本的安装矩阵，分析时通过 SOLC_VERSION 选择，保留 tx.origin / SWC-115 符号执行样例。
 | 跨引擎漏洞归一化和证据 | 已实现 | PostgreSQL 集成测试 |
+| 风险评分与误报复核 | 已实现，待 E2E 验证 | 按严重级别与置信度生成 0–100 启发式优先级分（不是 CVSS）；支持确认、误报、接受风险、已修复状态和复核历史；false_positive / accepted_risk 必须填写原因。
 | 自定义 AST 规则 | 已实现，待最新 CI 复验 | member_access、function_call、function_visibility、modifier_usage 四种 AST 匹配器；真实 Slither Runner E2E |
 | Slither 检测基准库 | 已实现 | 多类别 Solidity fixture 和 safe baseline |
 | 历史合约发现 | 已实现 | 模拟 RPC E2E；真实 trace 覆盖依赖 RPC provider |
@@ -55,7 +56,7 @@
 - Slither/自定义 AST、Wake、Mythril 和 Foundry/Echidna Runner 正在统一支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30。未预装的版本会明确阻塞，不会使用不匹配的编译器。多版本能力需以当前 HEAD 的容器 CI 结果为准。
 - RPC 的 trace 方法并非所有供应商都支持，工厂内部 CREATE/CREATE2 的发现完整度取决于 RPC 能力。
 - CI 主网测试只读查询链 ID 和区块高度，不会发送交易。
-- 静态分析结果不能替代人工审计，也不能证明合约不存在漏洞。
+- 风险评分是用于排序的内部启发式分数，不是 CVSS，不代表可利用性概率；静态分析结果不能替代人工审计，也不能证明合约不存在漏洞。
 - 对外披露必须保留人工审核；当前没有联系人管理、披露审批或通知状态跟踪模块。
 - 多用户账号目前共享同一数据空间，不提供租户级数据隔离。
 - 邮箱验证仅在配置 `EMAIL_VERIFICATION_REQUIRED=true` 时强制执行；未配置时新建账号默认标记为已验证。

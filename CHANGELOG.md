@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 为归一化漏洞增加 0–100 启发式风险优先级分和风险级别，并提供确认、误报、接受风险、已修复等复核状态、原因记录、复核历史和审计日志。
+
+## Unreleased
+
 - 扩展 EVM 网络至 7 条：新增 Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；接通 RPC 主备、链 ID 校验、历史发现、实时监控、扫描与 Fuzz API、管理后台选择器和数据库迁移。
 - 管理后台根据 Solidity pragma 在 12 个预装编译器中自动选择版本；不支持的 pragma 会明确提示，不会错误降级到 0.8.30。
 
