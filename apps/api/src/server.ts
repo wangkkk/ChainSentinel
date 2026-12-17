@@ -1239,6 +1239,13 @@ const fuzzTaskRequest = z.object({
   if (!value.files.some(file=>file.path.toLowerCase().startsWith("test/") && file.path.toLowerCase().endsWith(".sol"))) {
     context.addIssue({code:"custom",message:"A Foundry test file under test/ is required",path:["files"]});
   }
+  const echidnaTargetDeclared=value.files.some(file=>
+    file.path.replace(/\\/g,"/").toLowerCase().startsWith("src/") &&
+    new RegExp("\\b(?:abstract\\s+)?contract\\s+"+value.contractName+"\\b").test(file.content)
+  );
+  if (!echidnaTargetDeclared) {
+    context.addIssue({code:"custom",message:"The Echidna target contract must be declared in a Solidity file under src/",path:["contractName"]});
+  }
   if (!value.files.some(file=>/function\s+echidna_[A-Za-z0-9_]*\s*\(/.test(file.content))) {
     context.addIssue({code:"custom",message:"An Echidna echidna_ property function is required",path:["files"]});
   }

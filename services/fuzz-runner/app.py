@@ -149,18 +149,42 @@ def _json_output(stdout: str):
 
 
 def _foundry_findings(payload: dict) -> list[dict]:
+    """Read both Forge's current per-suite JSON and older wrapped summaries."""
     findings = []
-    for suite_name, suite in (payload.get("test_results") or {}).items():
-        for test_name, result in (suite.get("tests") or {}).items():
-            if result.get("status") not in ("Success", "success", "passed"):
+    suites = payload.get("test_results") if isinstance(payload.get("test_results"), dict) else payload
+    if not isinstance(suites, dict):
+        return findings
+    for suite_name, suite in suites.items():
+        if not isinstance(suite, dict):
+            continue
+        tests = suite.get("test_results") or suite.get("tests") or {}
+        if not isinstance(tests, dict):
+            continue
+        for test_name, result in tests.items():
+            if not isinstance(result, dict):
+                continue
+            status = str(result.get("status", "")).lower()
+            if status not in ("success", "passed"):
                 findings.append({
                     "engine": "foundry", "ruleId": "foundry-test-failure",
-                    "title": "Foundry test failed: " + test_name,
+                    "title": "Foundry test failed: " + str(test_name),
                     "description": str(result.get("reason") or result.get("error") or "Foundry test did not pass")[:4000],
                     "severity": "high", "confidence": "high",
-                    "file": suite_name, "line": None, "evidence": result
+                    "file": str(suite_name), "line": None, "evidence": result
                 })
     return findings
+
+
+def find_echidna_contract(request: FuzzRequest) -> str | None:
+    """Return the src/ Solidity file that declares the requested Echidna target."""
+    declaration = re.compile(
+        r"\b(?:abstract\s+)?contract\s+" + re.escape(request.contract_name) + r"\b"
+    )
+    for item in request.files:
+        path = item.path.replace("\\", "/")
+        if path.lower().startswith("src/") and path.lower().endswith(".sol") and declaration.search(item.content):
+            return path
+    return None
 
 
 def _echidna_findings(payload: dict) -> list[dict]:
@@ -222,7 +246,8 @@ def run_fuzz(request: FuzzRequest):
             item.path.lower().startswith("test/") and item.path.lower().endswith((".sol", ".t.sol"))
             for item in request.files
         )
-        has_echidna_property = any(
+        echidna_contract_path = find_echidna_contract(request)
+        has_echidna_property = echidna_contract_path is not None and any(
             re.search(r"function\s+echidna_[A-Za-z0-9_]*\s*\(", item.content)
             for item in request.files if item.path.lower().endswith(".sol")
         )
@@ -236,15 +261,21 @@ def run_fuzz(request: FuzzRequest):
                 root, request.timeout_seconds, compiler
             )
             parsed = _json_output(stdout)
-            if parsed is None:
+            if parsed is None or not isinstance(parsed, dict):
                 engines.append({"engine": "foundry", "status": "failed", "duration_ms": duration,
                                 "findings": [], "error": (stderr or stdout or "Foundry returned invalid JSON")[-3000:]})
                 errors.append("foundry_output_invalid")
             else:
                 current = _foundry_findings(parsed)
                 findings.extend(current)
-                engines.append({"engine": "foundry", "status": "completed", "duration_ms": duration,
-                                "findings": current, "summary": parsed, "exit_code": code})
+                if code != 0 and not current:
+                    engines.append({"engine": "foundry", "status": "failed", "duration_ms": duration,
+                                    "findings": [], "summary": parsed, "exit_code": code,
+                                    "error": (stderr or "Foundry exited unsuccessfully without test-failure evidence")[-3000:]})
+                    errors.append("foundry_execution_failed")
+                else:
+                    engines.append({"engine": "foundry", "status": "completed", "duration_ms": duration,
+                                    "findings": current, "summary": parsed, "exit_code": code})
         else:
             engines.append({"engine": "foundry", "status": "skipped", "duration_ms": 0,
                             "findings": [], "error": "No Foundry test files were supplied under test/."})
@@ -255,18 +286,25 @@ def run_fuzz(request: FuzzRequest):
                 root, request.timeout_seconds + 15, compiler
             )
             parsed = _json_output(stdout)
-            if parsed is None:
+            if parsed is None or not isinstance(parsed, dict):
                 engines.append({"engine": "echidna", "status": "failed", "duration_ms": duration,
                                 "findings": [], "error": (stderr or stdout or "Echidna returned invalid JSON")[-3000:]})
                 errors.append("echidna_output_invalid")
             else:
                 current = _echidna_findings(parsed)
                 findings.extend(current)
-                engines.append({"engine": "echidna", "status": "completed", "duration_ms": duration,
-                                "findings": current, "summary": parsed, "exit_code": code})
+                if code != 0 and not current:
+                    engines.append({"engine": "echidna", "status": "failed", "duration_ms": duration,
+                                    "findings": [], "summary": parsed, "exit_code": code,
+                                    "error": (stderr or "Echidna exited unsuccessfully without property-failure evidence")[-3000:]})
+                    errors.append("echidna_execution_failed")
+                else:
+                    engines.append({"engine": "echidna", "status": "completed", "duration_ms": duration,
+                                    "findings": current, "summary": parsed, "exit_code": code})
         else:
-            engines.append({"engine": "echidna", "status": "skipped", "duration_ms": 0,
-                            "findings": [], "error": "No echidna_ property function was supplied."})
+            engines.append({"engine": "echidna", "status": "failed", "duration_ms": 0,
+                            "findings": [], "error": "The requested contract must be declared under src/ and include an echidna_ property."})
+            errors.append("echidna_target_not_found")
 
         completed = any(item["status"] == "completed" for item in engines)
         status = "failed" if errors else "completed" if completed else "blocked"

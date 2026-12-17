@@ -22,7 +22,7 @@ const body = {
   files: [
     { path: "src/Counter.sol", content: "pragma solidity ^0.8.17; contract Counter { uint256 public count; function inc() external { count++; } }" },
     { path: "test/Counter.t.sol", content: "pragma solidity ^0.8.17; import \"../src/Counter.sol\"; contract CounterTest { function test_increment() public { Counter c = new Counter(); c.inc(); require(c.count() == 1); } }" },
-    { path: "test/EchidnaCounter.sol", content: "pragma solidity ^0.8.17; contract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }" }
+    { path: "src/EchidnaCounter.sol", content: "pragma solidity ^0.8.17; contract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }" }
   ]
 };
 

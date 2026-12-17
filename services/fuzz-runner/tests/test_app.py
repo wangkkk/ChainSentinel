@@ -19,7 +19,7 @@ def request_body():
         "files": [
             {"path": "src/Counter.sol", "content": "pragma solidity ^0.8.30; contract Counter { uint256 public count; function inc() external { count++; } }"},
             {"path": "test/Counter.t.sol", "content": "pragma solidity ^0.8.30; import '../src/Counter.sol'; contract CounterTest { function test_increment() public { Counter c = new Counter(); c.inc(); require(c.count() == 1); } }"},
-            {"path": "test/EchidnaCounter.sol", "content": "pragma solidity ^0.8.30; contract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }"}
+            {"path": "src/EchidnaCounter.sol", "content": "pragma solidity ^0.8.30; contract EchidnaCounter { uint256 public count; function inc() public { count++; } function echidna_count_nonnegative() public view returns (bool) { return count >= 0; } }"}
         ],
     }
 
@@ -107,3 +107,45 @@ def test_runner_config_uses_preinstalled_solc_path_for_offline_echidna(tmp_path)
     assert "ffi = false" in foundry
     assert "fs_permissions = []" in foundry
     assert "allowFFI: false" in echidna
+
+
+
+def test_finds_echidna_target_only_under_src():
+    request = runner.FuzzRequest(**request_body())
+    assert runner.find_echidna_contract(request) == "src/EchidnaCounter.sol"
+
+
+def test_does_not_treat_a_test_only_contract_as_an_echidna_target():
+    body = request_body()
+    body["files"] = [item for item in body["files"] if not item["path"].endswith("EchidnaCounter.sol")]
+    body["files"].append({
+        "path": "test/EchidnaCounter.sol",
+        "content": "pragma solidity ^0.8.30; contract EchidnaCounter { function echidna_ok() public pure returns (bool) { return true; } }"
+    })
+    request = runner.FuzzRequest(**body)
+    assert runner.find_echidna_contract(request) is None
+
+
+def test_extracts_failures_from_forge_per_suite_json():
+    findings = runner._foundry_findings({
+        "test/Counter.t.sol:CounterTest": {
+            "test_results": {
+                "test_increment()": {"status": "Success"},
+                "test_reverts()": {"status": "Failure", "reason": "assertion failed"}
+            }
+        }
+    })
+    assert len(findings) == 1
+    assert findings[0]["title"] == "Foundry test failed: test_reverts()"
+    assert findings[0]["description"] == "assertion failed"
+
+
+def test_extracts_failures_from_wrapped_forge_json():
+    findings = runner._foundry_findings({
+        "test_results": {
+            "CounterTest": {
+                "tests": {"test_reverts()": {"status": "failed", "error": "revert"}}
+            }
+        }
+    })
+    assert len(findings) == 1

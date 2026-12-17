@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 修复 Foundry/Echidna 模糊测试目标发现：Echidna 合约必须位于 src/ 编译源目录，API 和隔离 Runner 均校验目标合约声明；E2E fixture 改为正确的 Foundry 项目布局。
+- 修复 Forge 测试结果解析，兼容每个测试套件下的 test_results 结构，确保失败测试进入漏洞结果；区分带有失败证据的测试结果与编译/执行错误。
+
+## Unreleased
+
 - 增加代理实现与 Diamond facet 变化历史：按规范化快照哈希记录真实变化，合约详情返回最近 100 条历史，并在历史发现 E2E 中验证首次快照持久化。
 
 ## Unreleased
