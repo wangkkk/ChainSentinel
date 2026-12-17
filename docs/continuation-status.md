@@ -6,9 +6,11 @@
 
 - 仓库：`wangkkk/ChainSentinel`
 - 开发分支：`develop`
-- 本轮验证基线：`8b2463ce92185bda6030c368722ec5eb7730211f`
-- 对应完整 CI：[#606](https://github.com/wangkkk/ChainSentinel/actions/runs/49989943799)，已完成但失败；只读主网 smoke、镜像构建、API/Web 构建、认证权限和 Runner 单测通过。Foundry 已完成；Echidna 2.4 将诊断日志与 JSON campaign 写入 stderr，而 Runner 只解析 stdout，导致成功 campaign 被误判为无效 JSON。本轮已修正解析与完成状态判定，待新 CI 复验。
-- 本文件和 Skill 的本次更新为文档范围，不改变代码验证基线。
+- 当前代码基线：`a2fe4fc9bb9cc344ec591914b0a65473720817de`
+- 最新完整 CI：[#608](https://github.com/wangkkk/ChainSentinel/actions/runs/49991500934)，已完成但失败。只读主网 smoke 成功；API Job 在 `Verify API-to-PostgreSQL scan pipeline end to end` 失败。E2E 预期 `reentrancy-eth` finding，实际持久化结果包含 Wake 的 `reentrancy` 和 `tx-origin` findings。应检查 scanner category 映射与测试契约，不得弱化断言。
+- #608 同时验证了 Echidna stderr JSON 提取修复已进入 CI；但因为完整 CI 失败，Foundry/Echidna 仍不能标记为通过。
+- Codex 的完整交接入口为 [CODEX_HANDOFF.md](CODEX_HANDOFF.md)，其中列出已实现模块、待开发清单、四项暂缓功能、CI 根因和推荐开发顺序。
+- 本次交接文档提交不改变代码基线；不要修改或合并 `main`。
 - 不修改或合并 `main`。
 - 四项明确延期：多用户数据隔离、联系人管理、人工漏洞披露审批、通知投递状态跟踪。除非项目所有者明确改变决定，否则不得开发。
 
@@ -43,7 +45,7 @@
 - CI #602 的 Foundry 离线编译已成功；随后 Echidna 因目标合约位于 test/ 而报告 contract not found。目标合约现已放入 src/ 并增加 API/Runner 校验；Forge 结果解析已修复。
 - CI #605 暴露 Runner 中 helper 与同名局部变量冲突，已修复。CI #606 又暴露 Echidna 2.4 将 JSON campaign 输出写在 stderr（前面带运行日志），而 Runner 只解析 stdout；本轮已增加混合输出 JSON 提取、campaign success 校验和完整 API 路径回归测试，等待 CI 复验。
 - 七条 EVM 主网只读 RPC smoke 曾通过；该测试只验证 chain ID 和区块高度，不代表 trace、源码供应商或长时间运行已经通过。
-- CI #602 正在验证当前代码提交，须检查完整 jobs 和失败日志，不能只看启动状态或单元测试结果。
+- CI #608 已完成但失败，具体失败步骤和断言内容见上方当前验证基线及 [CODEX_HANDOFF.md](CODEX_HANDOFF.md)。继续开发前先修复该失败，再运行完整 CI。
 
 ## 当前未完成且仍在本项目范围内
 
