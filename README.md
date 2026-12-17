@@ -114,6 +114,8 @@ Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER
 
 ## 文档
 
+- [Codex 开发交接文档（已完成内容、待开发事项和当前 CI 状态）](docs/CODEX_HANDOFF.md)
+
 - [系统架构](docs/architecture.md)
 - [开发环境搭建](docs/development.md)
 - [配置说明](docs/configuration.md)
