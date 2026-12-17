@@ -4,6 +4,8 @@ import resource
 import subprocess
 import tempfile
 import time
+import threading
+from functools import wraps
 from importlib.metadata import version
 from pathlib import Path, PurePosixPath
 from typing import Literal
@@ -12,7 +14,25 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 ENGINE_VERSION = version("eth-wake")
+SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
 SOLC_VERSION = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+COMPILER_LOCK = threading.RLock()
+
+
+def normalize_solc_version(value: str | None) -> str | None:
+    if not value:
+        return None
+    import re
+    match = re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-fA-F]+)?", value.strip())
+    return match.group(1) if match else None
+
+
+def serialized_compiler(func):
+    @wraps(func)
+    def wrapper(request):
+        with COMPILER_LOCK:
+            return func(request)
+    return wrapper
 TIMEOUT_SECONDS = int(os.getenv("WAKE_TIMEOUT_SECONDS", "120"))
 app = FastAPI(title="ChainSentinel Wake Runner", version="0.1.0")
 
@@ -90,7 +110,7 @@ def normalize(item: dict, root: Path) -> dict:
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "wake-runner", "engine": "wake", "version": ENGINE_VERSION, "solc_version": SOLC_VERSION}
+    return {"status": "ok", "service": "wake-runner", "engine": "wake", "version": ENGINE_VERSION, "solc_version": SOLC_VERSION, "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}
 
 
 @app.get("/api/v1/engine")
@@ -99,11 +119,17 @@ def engine():
 
 
 @app.post("/api/v1/run")
+@serialized_compiler
 def run(request: RunRequest):
     started = time.monotonic()
-    if request.compiler_version != SOLC_VERSION:
+    compiler = normalize_solc_version(request.compiler_version)
+    if compiler not in SUPPORTED_SOLC_VERSIONS:
         return {"engine": "wake", "version": ENGINE_VERSION, "status": "skipped", "duration_ms": 0, "findings": [],
-                "error": f"Wake runner supports Solidity {SOLC_VERSION}; received {request.compiler_version or 'unspecified'}."}
+                "error": f"Unsupported Solidity compiler: {request.compiler_version or 'unspecified'}."}
+    selected = subprocess.run(["wake", "svm", "use", compiler], capture_output=True, text=True, timeout=60, check=False)
+    if selected.returncode != 0:
+        return {"engine": "wake", "version": ENGINE_VERSION, "status": "failed", "duration_ms": 0, "findings": [],
+                "error": (selected.stderr or selected.stdout or f"Could not select Solidity {compiler}.")[-2000:]}
 
     with tempfile.TemporaryDirectory(prefix="chainsentinel-wake-") as temp:
         root = Path(temp).resolve()
@@ -114,7 +140,7 @@ def run(request: RunRequest):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(source.content, encoding="utf-8")
 
-        command = ["wake", "detect", "--no-artifacts", "--target-version", SOLC_VERSION, "--export", "json", "all"]
+        command = ["wake", "detect", "--no-artifacts", "--target-version", compiler, "--export", "json", "all"]
         try:
             completed = subprocess.run(command, cwd=root, env={**os.environ, "NO_COLOR": "1"},
                 capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False, preexec_fn=set_limits)

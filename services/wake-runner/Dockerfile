@@ -14,7 +14,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 USER wake
-RUN wake svm use 0.8.30
+RUN for version in 0.4.26 0.5.17 0.6.12 0.7.6 0.8.0 0.8.17 0.8.20 0.8.24 0.8.26 0.8.28 0.8.29 0.8.30; do wake svm use "$version"; done \
+    && wake svm use 0.8.30
 
 COPY --chown=wake:wake app ./app
 WORKDIR /app
