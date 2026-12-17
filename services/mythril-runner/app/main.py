@@ -5,6 +5,8 @@ import resource
 import subprocess
 import tempfile
 import time
+import threading
+from functools import wraps
 from pathlib import Path
 from typing import Literal
 
@@ -13,6 +15,23 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 ENGINE_VERSION = os.getenv("MYTHRIL_VERSION", "0.24.8")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
+COMPILER_LOCK = threading.RLock()
+
+
+def normalize_solc_version(value: str | None) -> str | None:
+    if not value:
+        return None
+    match = re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-fA-F]+)?", value.strip())
+    return match.group(1) if match else None
+
+
+def serialized_compiler(func):
+    @wraps(func)
+    def wrapper(request):
+        with COMPILER_LOCK:
+            return func(request)
+    return wrapper
 TIMEOUT_SECONDS = int(os.getenv("MYTHRIL_TIMEOUT_SECONDS", "180"))
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 MAX_FILE_SIZE_BYTES = 256 * 1024 * 1024
@@ -152,23 +171,28 @@ def health():
     except (OSError, subprocess.SubprocessError) as error:
         return {"status": "degraded", "service": "mythril-runner", "error": str(error)[:500]}
     return {"status": "ok", "service": "mythril-runner", "engine": "mythril",
-            "version": version or ENGINE_VERSION, "solc_version": solc.splitlines()[-1] if solc else "unknown"}
+            "version": version or ENGINE_VERSION, "solc_version": solc.splitlines()[-1] if solc else "unknown", "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}
 
 
 @app.get("/api/v1/engine")
 def engine():
-    return {"engine": "mythril", "version": ENGINE_VERSION, "solc_version": SUPPORTED_SOLC}
+    return {"engine": "mythril", "version": ENGINE_VERSION, "solc_version": SUPPORTED_SOLC, "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}
 
 
 @app.post("/api/v1/run")
+@serialized_compiler
 def run(request: RunRequest):
     started = time.monotonic()
-    if not request.compiler_version:
+    compiler = normalize_solc_version(request.compiler_version)
+    if compiler not in SUPPORTED_SOLC_VERSIONS:
         return {"engine": "mythril", "version": ENGINE_VERSION, "status": "skipped",
-                "duration_ms": 0, "findings": [], "error": "compiler_version_missing"}
-    if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", request.compiler_version):
-        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "skipped",
-                "duration_ms": 0, "findings": [], "error": f"Unsupported Solidity compiler: {request.compiler_version}"}
+                "duration_ms": 0, "findings": [], "error": f"Unsupported Solidity compiler: {request.compiler_version or 'unspecified'}"}
+    selected = subprocess.run(["solc-select", "use", compiler], capture_output=True, text=True,
+                              timeout=30, check=False)
+    if selected.returncode != 0:
+        return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                "duration_ms": 0, "findings": [],
+                "error": (selected.stderr or selected.stdout or f"Could not select Solidity {compiler}.")[-2000:]}
 
     workspace = Path.home() / "work"
     workspace.mkdir(parents=True, exist_ok=True)

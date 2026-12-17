@@ -86,3 +86,21 @@ def test_builds_mythril_relative_source_target():
 
     assert build_target_argument("src/Vault.sol", "Vault") == "src/Vault.sol:Vault"
     assert build_target_argument("src/Vault.sol", None) == "src/Vault.sol"
+
+
+def test_normalizes_supported_compiler_versions():
+    from app.main import SUPPORTED_SOLC_VERSIONS, normalize_solc_version
+
+    assert len(SUPPORTED_SOLC_VERSIONS) == 12
+    assert normalize_solc_version("v0.8.30+commit.a1b79de6") == "0.8.30"
+    assert normalize_solc_version("0.4.26") == "0.4.26"
+    assert normalize_solc_version("latest") is None
+
+
+def test_engine_advertises_compiler_matrix():
+    from fastapi.testclient import TestClient
+    from app.main import app, SUPPORTED_SOLC_VERSIONS
+
+    response = TestClient(app).get("/api/v1/engine")
+    assert response.status_code == 200
+    assert set(response.json()["supported_solc_versions"]) == set(SUPPORTED_SOLC_VERSIONS)
