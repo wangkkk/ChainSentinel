@@ -67,8 +67,9 @@ class FuzzRequest(BaseModel):
             raise ValueError("source bundle exceeds 2 MiB")
         if len({file.path for file in self.files}) != len(self.files):
             raise ValueError("source bundle contains duplicate paths")
-        if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", self.compiler_version):
-            raise ValueError("only Solidity 0.8.30 is supported by the fuzz runner")
+        normalized = re.sub(r"^v|\\+commit\\.[0-9a-fA-F]+$", "", self.compiler_version)
+        if normalized not in {"0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"}:
+            raise ValueError("unsupported Solidity compiler version for the fuzz runner")
         return self
 
 

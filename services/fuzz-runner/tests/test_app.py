@@ -55,3 +55,19 @@ def test_extracts_failed_echidna_properties():
     ]})
     assert len(findings) == 1
     assert findings[0]["engine"] == "echidna"
+
+
+def test_accepts_each_preinstalled_solidity_version():
+    from app import SUPPORTED_SOLC_VERSIONS, FuzzRequest
+
+    assert len(SUPPORTED_SOLC_VERSIONS) == 12
+    for compiler in SUPPORTED_SOLC_VERSIONS:
+        body = request_body()
+        body["compiler_version"] = compiler
+        assert FuzzRequest(**body).compiler_version == compiler
+
+
+def test_normalizes_commit_pinned_compiler_versions():
+    assert runner.normalize_solc_version("v0.8.30+commit.a1b79de6") == "0.8.30"
+    assert runner.normalize_solc_version("0.4.26") == "0.4.26"
+    assert runner.normalize_solc_version("latest") is None

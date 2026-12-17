@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import tempfile
 import time
+import threading
+from functools import wraps
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +16,23 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 app = FastAPI(title="ChainSentinel Foundry and Echidna Runner", version="0.1.0")
 SUPPORTED_SOLC = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
+SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
+COMPILER_LOCK = threading.RLock()
+
+
+def normalize_solc_version(value: str | None) -> str | None:
+    if not value:
+        return None
+    match = re.fullmatch(r"v?(\d+\.\d+\.\d+)(?:\+commit\.[0-9a-fA-F]+)?", value.strip())
+    return match.group(1) if match else None
+
+
+def serialized_compiler(func):
+    @wraps(func)
+    def wrapper(request):
+        with COMPILER_LOCK:
+            return func(request)
+    return wrapper
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 
 
@@ -53,8 +72,8 @@ class FuzzRequest(BaseModel):
             raise ValueError("duplicate source paths")
         if not any(item.path.lower().endswith(".sol") for item in self.files):
             raise ValueError("no Solidity source file found")
-        if not re.fullmatch(r"v?0\.8\.30(?:\+commit\.[0-9a-fA-F]+)?", self.compiler_version):
-            raise ValueError("only Solidity 0.8.30 is installed in this runner")
+        if normalize_solc_version(self.compiler_version) not in SUPPORTED_SOLC_VERSIONS:
+            raise ValueError("unsupported Solidity compiler version")
         return self
 
 
@@ -139,7 +158,15 @@ def health():
 
 
 @app.post("/api/v1/run")
+@serialized_compiler
 def run_fuzz(request: FuzzRequest):
+    compiler = normalize_solc_version(request.compiler_version)
+    selected = subprocess.run(["solc-select", "use", compiler], capture_output=True, text=True,
+                              timeout=30, check=False)
+    if selected.returncode != 0:
+        return {"status": "failed", "message": (selected.stderr or selected.stdout or
+                f"Could not select Solidity {compiler}.")[-2000:], "engines": []}
+
     forge = shutil.which("forge")
     echidna = shutil.which("echidna")
     solc = shutil.which("solc")
@@ -162,7 +189,7 @@ def run_fuzz(request: FuzzRequest):
         # network access, external filesystem access, or unbounded test settings.
         (root / "foundry.toml").write_text(
             '[profile.default]\nsrc = "src"\ntest = "test"\nout = "out"\ncache_path = "cache"\n'
-            'libs = []\nsolc = "' + SUPPORTED_SOLC + '"\nauto_detect_solc = false\noffline = true\n'
+            'libs = []\nsolc = "' + compiler + '"\nauto_detect_solc = false\noffline = true\n'
             'ffi = false\nfs_permissions = []\nfuzz.runs = 256\ninvariant.runs = 128\ninvariant.depth = 32\n',
             encoding="utf-8"
         )
@@ -247,4 +274,4 @@ def engine():
         except (OSError, subprocess.TimeoutExpired):
             versions[name] = "unavailable"
     return {"id": "foundry-echidna", "version": " / ".join(value for value in versions.values() if value),
-            "binaries": versions, "supported_solc": SUPPORTED_SOLC}
+            "binaries": versions, "supported_solc": SUPPORTED_SOLC, "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS)}

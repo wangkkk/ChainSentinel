@@ -8,7 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN useradd --create-home --uid 10004 fuzz && mkdir -p /tmp/fuzz-work /app /home/fuzz/.cache /home/fuzz/.foundry && chown -R fuzz:fuzz /app /tmp/fuzz-work /home/fuzz
 ENV PATH="/opt/fuzz-venv/bin:/home/fuzz/.solc-select:$PATH" HOME=/home/fuzz PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTEST_ADDOPTS="-p no:cacheprovider"
 USER fuzz
-RUN solc-select use 0.8.30 --always-install && solc --version
+RUN for version in 0.4.26 0.5.17 0.6.12 0.7.6 0.8.0 0.8.17 0.8.20 0.8.24 0.8.26 0.8.28 0.8.29 0.8.30; do solc-select install "$version"; done \
+    && for version in 0.4.26 0.5.17 0.6.12 0.7.6 0.8.0 0.8.17 0.8.20 0.8.24 0.8.26 0.8.28 0.8.29 0.8.30; do solc-select use "$version" && solc --version | grep -F "$version"; done \
+    && solc-select use 0.8.30
 USER root
 WORKDIR /app
 COPY app.py /app/app.py
