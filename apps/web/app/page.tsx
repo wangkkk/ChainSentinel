@@ -35,7 +35,7 @@ function compareSolcVersion(left: string, right: string): number {
 }
 function matchesSolcPragma(pragma: string, version: string): boolean {
   return pragma.split("||").some(alternative => {
-    const constraints = [...alternative.matchAll(/(\\^|~|>=|<=|>|<)?\\s*(\\d+\\.\\d+\\.\\d+)/g)];
+    const constraints = [...alternative.matchAll(new RegExp("(\\^|~|>=|<=|>|<)?\\s*(\\d+\\.\\d+\\.\\d+)", "g"))];
     if (!constraints.length) return false;
     return constraints.every(match => {
       const operator = match[1] ?? "";
@@ -61,7 +61,7 @@ function matchesSolcPragma(pragma: string, version: string): boolean {
   });
 }
 function resolveSolcVersion(source: string): string | null {
-  const match = source.match(/pragma\\s+solidity\\s+([^;]+);/i);
+  const match = source.match(new RegExp("pragma\\s+solidity\\s+([^;]+);", "i"));
   if (!match) return "0.8.30";
   return installedSolcVersions.find(version => matchesSolcPragma(match[1], version)) ?? null;
 }
