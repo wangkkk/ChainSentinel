@@ -11,31 +11,44 @@ DEST="$BACKUP_ROOT/chainsentinel-$STAMP"
 APP_SERVICES=(api web worker export-worker fuzz-worker discovery-worker live-monitor source-worker scanner runner wake-runner fuzz-runner)
 
 umask 077
-mkdir -p "$DEST"
-chmod 700 "$BACKUP_ROOT" "$DEST"
+mkdir -p "$BACKUP_ROOT"
+chmod 700 "$BACKUP_ROOT"
+mkdir "$DEST"
+chmod 700 "$DEST"
 
-# Quiesce writers briefly so PostgreSQL, BullMQ Redis state and export files
-# represent a consistent point-in-time snapshot.
-docker compose -f "$COMPOSE_FILE" stop "${APP_SERVICES[@]}"
 restart_stack() {
   docker compose -f "$COMPOSE_FILE" up -d >/dev/null 2>&1 || true
 }
 trap restart_stack EXIT
+
+docker compose -f "$COMPOSE_FILE" stop "${APP_SERVICES[@]}"
 
 docker compose -f "$COMPOSE_FILE" exec -T postgres sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -Fc --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   > "$DEST/postgres.dump"
 
 docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli SAVE >/dev/null
-docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli BGREWRITEAOF >/dev/null || true
+if ! docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli BGREWRITEAOF >/dev/null; then
+  if ! docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli INFO persistence | tr -d '\r' | grep -q '^aof_rewrite_in_progress:1$'; then
+    echo "Could not start Redis AOF rewrite." >&2
+    exit 1
+  fi
+fi
+
+rewrite_complete=false
 for attempt in $(seq 1 120); do
   if docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli INFO persistence | tr -d '\r' | grep -q '^aof_rewrite_in_progress:0$'; then
+    rewrite_complete=true
     break
   fi
   sleep 1
 done
-docker compose -f "$COMPOSE_FILE" exec -T redis tar -czf - -C /data . > "$DEST/redis-data.tar.gz"
+if [[ "$rewrite_complete" != "true" ]]; then
+  echo "Redis AOF rewrite did not finish within 120 seconds; refusing an unverified backup." >&2
+  exit 1
+fi
 
+docker compose -f "$COMPOSE_FILE" exec -T redis tar -czf - -C /data . > "$DEST/redis-data.tar.gz"
 docker compose -f "$COMPOSE_FILE" run --rm --no-deps -T --entrypoint tar api \
   -czf - -C /data/exports . > "$DEST/exports.tar.gz"
 

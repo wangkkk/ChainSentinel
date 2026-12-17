@@ -204,11 +204,24 @@ def run(request: RunRequest):
             "-o", "json"
         ]
         try:
-            completed = subprocess.run(
-                command, cwd=root, env={**os.environ, "NO_COLOR": "1", "SOLC_VERSION": compiler},
-                capture_output=True, text=True, timeout=TIMEOUT_SECONDS + 20,
-                check=False, preexec_fn=set_limits
-            )
+            # Redirect output to temporary files instead of capture_output, which
+            # buffers arbitrary compiler/analyzer output in process memory.
+            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+                completed = subprocess.run(
+                    command, cwd=root, env={**os.environ, "NO_COLOR": "1", "SOLC_VERSION": compiler},
+                    stdout=stdout_file, stderr=stderr_file, timeout=TIMEOUT_SECONDS + 20,
+                    check=False, preexec_fn=set_limits
+                )
+                stdout_size = stdout_file.tell()
+                stderr_size = stderr_file.tell()
+                if stdout_size > MAX_OUTPUT_BYTES or stderr_size > MAX_OUTPUT_BYTES:
+                    return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
+                            "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
+                            "error": "Mythril output exceeded the size limit."}
+                stdout_file.seek(0)
+                stdout = stdout_file.read(MAX_OUTPUT_BYTES + 1).decode("utf-8", errors="replace")
+                stderr_file.seek(max(0, stderr_size - 4000))
+                stderr = stderr_file.read(4000).decode("utf-8", errors="replace")
         except subprocess.TimeoutExpired:
             return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
@@ -218,19 +231,19 @@ def run(request: RunRequest):
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [],
                     "error": f"Could not start Mythril: {str(error)[:500]}"}
 
-        output = completed.stdout.strip()
+        output = stdout.strip()
         try:
             payload = json.loads(output)
         except json.JSONDecodeError:
             start, end = output.find("{"), output.rfind("}")
             if start < 0 or end <= start:
-                error = (completed.stderr or output or "Mythril returned no JSON output.")[-4000:]
+                error = (stderr or output or "Mythril returned no JSON output.")[-4000:]
                 return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                         "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": error}
             try:
                 payload = json.loads(output[start:end + 1])
             except json.JSONDecodeError:
-                error = (completed.stderr or output or "Mythril returned invalid JSON.")[-4000:]
+                error = (stderr or output or "Mythril returned invalid JSON.")[-4000:]
                 return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                         "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": error}
         if payload.get("success") is False:
@@ -243,15 +256,12 @@ def run(request: RunRequest):
         except ValueError as error:
             return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
                     "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": str(error)}
-        if len(completed.stdout.encode("utf-8")) > MAX_OUTPUT_BYTES:
-            return {"engine": "mythril", "version": ENGINE_VERSION, "status": "failed",
-                    "duration_ms": int((time.monotonic()-started)*1000), "findings": [], "error": "Mythril output exceeded the size limit."}
         result = {"engine": "mythril", "version": ENGINE_VERSION, "status": "completed",
                   "duration_ms": int((time.monotonic()-started)*1000), "findings": findings}
         if os.getenv("MYTHRIL_DEBUG_OUTPUT") == "true":
             result["debug"] = {
                 "returncode": completed.returncode,
-                "stdout": completed.stdout[:8000],
-                "stderr": completed.stderr[:4000]
+                "stdout": stdout[:8000],
+                "stderr": stderr[:4000]
             }
         return result

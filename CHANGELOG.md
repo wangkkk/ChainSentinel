@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- 修正 Wake 5.0.0 的 Solidity 编译器矩阵：移除不受支持的 0.4.x/0.5.x，真实容器测试覆盖当前支持的 10 个版本。
+- 强化备份恢复 E2E：备份后主动篡改 PostgreSQL、Redis 和导出文件，再验证恢复后的原始内容；Redis AOF 重写失败或超时会阻止生成备份。
+- Mythril Runner 将标准输出和错误输出重定向到临时文件并执行大小检查，避免 `capture_output` 将不受控输出全部缓存在进程内存；补充超限测试。
+
+## Unreleased
+
 - 修复 Foundry/Echidna Runner 多版本编译器选择：每个任务使用独立 solc-select 状态目录，共享只读预装二进制，避免并发任务切换全局编译器造成交叉污染；扩展健康检查并增加非默认编译器 E2E。
 
 ## Unreleased

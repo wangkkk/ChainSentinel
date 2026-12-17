@@ -65,10 +65,12 @@ def test_solc_failure_is_not_reported_as_clean_scan(monkeypatch):
     from types import SimpleNamespace
     import app.main as runner
 
-    monkeypatch.setattr(runner.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
-        stdout=json.dumps({"success": False, "error": "Solc could not read the source", "issues": []}),
-        stderr="", returncode=0
-    ))
+    def fake_run(*args, **kwargs):
+        kwargs["stdout"].write(json.dumps({"success": False, "error": "Solc could not read the source", "issues": []}).encode())
+        kwargs["stderr"].write(b"")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
     request = RunRequest(
         chain="ethereum",
         address="0x1111111111111111111111111111111111111111",
@@ -116,7 +118,9 @@ def test_analysis_uses_requested_compiler_without_mutating_global_selection(monk
     def fake_run(command, **kwargs):
         captured["command"] = command
         captured["env"] = kwargs["env"]
-        return SimpleNamespace(stdout=json.dumps({"success": True, "issues": []}), stderr="", returncode=0)
+        kwargs["stdout"].write(json.dumps({"success": True, "issues": []}).encode())
+        kwargs["stderr"].write(b"")
+        return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     request = RunRequest(
@@ -129,3 +133,25 @@ def test_analysis_uses_requested_compiler_without_mutating_global_selection(monk
     result = run(request)
     assert result["status"] == "completed"
     assert captured["env"]["SOLC_VERSION"] == "0.4.26"
+
+
+def test_oversized_mythril_output_is_rejected_without_memory_capture(monkeypatch):
+    from types import SimpleNamespace
+    import app.main as runner
+
+    def fake_run(command, **kwargs):
+        kwargs["stdout"].write(b"x" * (runner.MAX_OUTPUT_BYTES + 1))
+        kwargs["stderr"].write(b"")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    request = RunRequest(
+        chain="ethereum",
+        address="0x1111111111111111111111111111111111111111",
+        compiler_version="0.8.30",
+        contract_name="Example",
+        files=[SourceFile(path="src/Example.sol", content="pragma solidity 0.8.30; contract Example {}")]
+    )
+    result = run(request)
+    assert result["status"] == "failed"
+    assert "output exceeded" in result["error"].lower()
