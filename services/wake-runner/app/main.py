@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 ENGINE_VERSION = version("eth-wake")
-SUPPORTED_SOLC_VERSIONS = frozenset(["0.4.26", "0.5.17", "0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
+SUPPORTED_SOLC_VERSIONS = frozenset(["0.6.12", "0.7.6", "0.8.0", "0.8.17", "0.8.20", "0.8.24", "0.8.26", "0.8.28", "0.8.29", "0.8.30"])
 SOLC_VERSION = os.getenv("SUPPORTED_SOLC_VERSION", "0.8.30")
 TIMEOUT_SECONDS = int(os.getenv("WAKE_TIMEOUT_SECONDS", "120"))
 

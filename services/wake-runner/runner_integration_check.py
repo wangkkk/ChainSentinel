@@ -3,7 +3,7 @@ sys.path.insert(0, "/app")
 
 from app.main import RunRequest, run, SUPPORTED_SOLC_VERSIONS
 
-for compiler in sorted(SUPPORTED_SOLC_VERSIONS):
+assert "0.4.26" not in SUPPORTED_SOLC_VERSIONS\nassert "0.5.17" not in SUPPORTED_SOLC_VERSIONS\n\nfor compiler in sorted(SUPPORTED_SOLC_VERSIONS):
     source = f"""// SPDX-License-Identifier: MIT
 pragma solidity {compiler};
 

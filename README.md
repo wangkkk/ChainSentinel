@@ -46,7 +46,7 @@
 Foundry / Echidna 深度测试通过独立 Fuzz Worker 和 Fuzz Runner 执行，不与静态分析容器共享运行环境。
 ```
 
-Slither 和 Wake 在独立容器中运行，不挂载 Docker Socket，只连接内部隔离网络，并设置 CPU、内存、进程数和执行时间限制。所有 Runner 统一预装 Solidity 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30，并按源码 pragma 选择匹配版本；版本不匹配时会明确阻塞，不会擅自使用错误编译器。
+Slither、Wake 和 Mythril 在独立容器中运行，不挂载 Docker Socket，并设置 CPU、内存、进程数和执行时间限制。各引擎的 Solidity 编译器支持范围并不完全相同：Wake 5.0.0 从 Solidity 0.6.2 起支持，因此 Wake Runner 预装并验证 0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30；Slither、Mythril 和 Foundry/Echidna 使用各自声明的版本矩阵。Runner 不会用不匹配的编译器冒充成功，具体范围以各引擎健康接口和 CI 为准。
 
 ## 当前功能
 
@@ -122,7 +122,7 @@ Mythril 默认关闭。如需深度分析，在 `.env` 中设置 `MYTHRIL_RUNNER
 - [链上合约发现](docs/chain-discovery.md)
 - [API 接口](docs/api.md)
 - [安全原则与负责任披露](docs/security.md)
-- [功能进度与路线图](docs/feature-status.md)
+- [功能进度与路线图](docs/feature-status.md)\n- [开发 TODO 与延期事项](TODO.md)
 - [Oracle Cloud 部署与灾备](deploy/oracle-cloud/README.md)
 - [更新日志](CHANGELOG.md)
 
