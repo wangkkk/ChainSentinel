@@ -35,6 +35,13 @@
 - Slither 多版本 Runner 的只读容器需要可写 HOME tmpfs，并且 CI 必须执行初始化 entrypoint；当前配置已加入。
 - 早期认证 E2E 中 PostgreSQL UUID/TEXT 参数类型冲突已修复，后续认证 E2E 曾通过。
 
+## 最新 CI 失败根因与修复进度（2026-12-17）
+
+- 最新 Run：[#49953292932](https://github.com/wangkkk/ChainSentinel/actions/runs/49953292932)，HEAD：`8aec2e49ac5fa940126119a27b75183463c4810d`。
+- API 构建、前端构建、API/PostgreSQL 测试、Scanner/Runner 单测、Wake/Mythril 镜像与 smoke 均已通过；Slither 镜像成功构建。
+- Slither smoke 的实际失败根因已从日志确认：容器启动时把 solc-select 缓存复制到只读容器 HOME tmpfs，历史 solc 二进制文件权限不允许执行（`PermissionError: [Errno 13]`）。不是 solc 版本缺失，也不是环境变量覆盖。
+- 当前修复：入口脚本在非 root 用户上下文中，对所有预装 `artifacts/solc-*` 二进制执行权限规范化；等待新 CI 复验。
+
 ## 最近一次 CI 结果（2026-12-17）
 
 - Run：[#49950938468](https://github.com/wangkkk/ChainSentinel/actions/runs/49950938468)，HEAD：`a9ac52f4311ac2e332b7aec6d739c0aca02807e4`。

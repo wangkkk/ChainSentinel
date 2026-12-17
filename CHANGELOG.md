@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 修复 Slither Runner 在只读容器运行时，solc-select 缓存复制后历史编译器二进制缺少执行权限的问题；入口脚本会在非 root 用户上下文中规范化预装编译器权限。
+
+## Unreleased
+
 - 修复 Slither Runner 在只读容器启动时继承 `SOLC_VERSION` 环境变量、覆盖全局编译器选择的问题；启动脚本现在显式初始化 HOME、清除覆盖变量并检查所选编译器文件。
 - 增强真实 Slither Runner 集成测试的编译器失败诊断，输出 solc-select 版本列表、运行环境和编译器标准错误。
 
