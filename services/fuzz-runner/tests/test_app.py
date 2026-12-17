@@ -45,7 +45,7 @@ def test_rejects_user_supplied_runner_configuration():
 
 def test_rejects_unsupported_compiler():
     body = request_body()
-    body["compiler_version"] = "0.8.24"
+    body["compiler_version"] = "0.8.31"
     assert client.post("/api/v1/run", json=body).status_code == 422
 
 
@@ -71,3 +71,26 @@ def test_normalizes_commit_pinned_compiler_versions():
     assert runner.normalize_solc_version("v0.8.30+commit.a1b79de6") == "0.8.30"
     assert runner.normalize_solc_version("0.4.26") == "0.4.26"
     assert runner.normalize_solc_version("latest") is None
+
+
+def test_solc_selection_is_isolated_per_request(tmp_path, monkeypatch):
+    shared = tmp_path / "shared-solc"
+    (shared / "artifacts").mkdir(parents=True)
+    monkeypatch.setenv("SOLC_SELECT_HOME", str(shared))
+    calls = []
+    class Result:
+        returncode = 0
+        stdout = "Switched to solc"
+        stderr = ""
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs["env"]))
+        return Result()
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    first, second = tmp_path / "job-one", tmp_path / "job-two"
+    first.mkdir(); second.mkdir()
+    runner._prepare_solc(first, "0.8.17")
+    runner._prepare_solc(second, "0.8.30")
+    assert [call[0] for call in calls] == [["solc-select", "use", "0.8.17"], ["solc-select", "use", "0.8.30"]]
+    assert calls[0][1]["SOLC_SELECT_HOME"] != calls[1][1]["SOLC_SELECT_HOME"]
+    assert (first / ".solc-select" / "artifacts").is_symlink()
+    assert (second / ".solc-select" / "artifacts").is_symlink()

@@ -81,6 +81,7 @@ def _run(command: list[str], root: Path, timeout: int, compiler_version: str) ->
         "HOME": "/home/fuzz",
         "TMPDIR": "/tmp",
         "SOLC_VERSION": compiler_version,
+        "SOLC_SELECT_HOME": str(root / ".solc-select"),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "FOUNDRY_OFFLINE": "true",
@@ -100,6 +101,23 @@ def _run(command: list[str], root: Path, timeout: int, compiler_version: str) ->
         stderr = error.stderr.decode("utf-8", errors="replace") if isinstance(error.stderr, bytes) else (error.stderr or "")
         return 124, stdout[-MAX_OUTPUT_BYTES:], (stderr + "\nrunner_timeout")[-MAX_OUTPUT_BYTES:], int((time.monotonic() - started) * 1000)
 
+
+def _prepare_solc(root: Path, compiler_version: str) -> None:
+    """Select a compiler in request-local state while sharing installed artifacts read-only."""
+    shared_home = Path(os.environ.get("SOLC_SELECT_HOME", "/home/fuzz/.solc-select"))
+    shared_artifacts = shared_home / "artifacts"
+    if not shared_artifacts.is_dir():
+        raise RuntimeError("preinstalled solc-select artifacts are unavailable")
+    select_home = root / ".solc-select"
+    select_home.mkdir(parents=True, exist_ok=True)
+    (select_home / "artifacts").symlink_to(shared_artifacts, target_is_directory=True)
+    env = {"PATH": os.environ.get("PATH", "/opt/fuzz-venv/bin:/usr/local/bin:/usr/bin:/bin"),
+           "HOME": str(root), "SOLC_SELECT_HOME": str(select_home),
+           "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+    result = subprocess.run(["solc-select", "use", compiler_version], cwd=root,
+        capture_output=True, text=True, timeout=15, check=False, env=env)
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout or "solc-select failed")[-2000:])
 
 def _json_output(stdout: str):
     try:
@@ -144,7 +162,7 @@ def health():
     if not ready:
         raise HTTPException(status_code=503, detail={"service":"fuzz-runner","binaries":binaries})
     return {"status": "ok", "service": "fuzz-runner",
-            "supported_solc": SUPPORTED_SOLC, "binaries": binaries}
+            "supported_solc": SUPPORTED_SOLC, "supported_solc_versions": sorted(SUPPORTED_SOLC_VERSIONS), "binaries": binaries}
 
 
 @app.post("/api/v1/run")
@@ -168,6 +186,11 @@ def run_fuzz(request: FuzzRequest):
                 return {"status": "blocked", "message": "Source path escaped the isolated workspace.", "engines": []}
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(item.content, encoding="utf-8")
+
+        try:
+            _prepare_solc(root, compiler)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            return {"status": "blocked", "message": f"Requested Solidity compiler could not be selected: {error}", "engines": []}
 
         # Always replace project configuration so uploaded files cannot enable FFI,
         # network access, external filesystem access, or unbounded test settings.
