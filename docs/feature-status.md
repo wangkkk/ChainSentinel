@@ -4,10 +4,10 @@
 
 ## 已实现
 
-| 多链 EVM 网络支持 | 已接入，待最新 CI 验证 | Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；支持链配置、历史发现、实时监控、源码扫描和前端选择 |
 
 | 功能 | 状态 | 验证范围 / 限制 |
 |---|---|---|
+| 多链 EVM 网络支持 | 已接入，待最新 CI 验证 | Ethereum、BNB Chain、Base、Polygon PoS、Arbitrum One、OP Mainnet、Avalanche C-Chain；支持链配置、历史发现、实时监控、源码扫描和前端选择 |
 | Fastify API、PostgreSQL、Redis/BullMQ | 已实现 | CI 构建、类型检查、数据库集成测试 |
 | Slither 静态分析 | 已实现，待编译器矩阵 CI 验证 | 隔离容器、真实 Solidity fixture；支持 0.4.26、0.5.17、0.6.12、0.7.6、0.8.0、0.8.17、0.8.20、0.8.24、0.8.26、0.8.28、0.8.29、0.8.30 |
 | Wake 第二静态分析引擎 | 多版本实现中，待 CI 验证 | 独立隔离容器；已加入 12 个 Solidity 版本的安装和真实 detector 编译矩阵；编译器版本由每次分析请求指定。
